@@ -23,7 +23,7 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 6 | Tarefa 3 — app | concluído | d345834 | redesign do Cláudio NÃO localizado (ver seção); allowlist de checkout aceita o Mercado Pago; app lê mp_status (pending/authorized); `npm run check` 357/248/10/99 |
 | 7 | Tarefa 4 — textos legais | pendente | — | dono responde as 12 perguntas legais e aprova os textos (com advogado) |
 | 8 | Revisão completa da branch | concluído | d4b7d17 | `docs/evidence/faro-2-0/revisao-branch-2026-12-07.md` (0 bloqueadores p/ publicar com cobrança desligada; F1 corrigir antes do teste real; F2/F3/N1 antes da abertura) |
-| 8b | Correção dos achados da revisão (F1/F2/F3/N1/N2/N6/N7/N10) | concluído | — | ver seção "Correção dos achados da revisão" abaixo; `npm run check` 370/261/10/99, sem regressão |
+| 8b | Correção dos achados da revisão (F1/F2/F3/N1/N2/N6/N7/N10) | concluído | 9a7a690 | ver seção "Correção dos achados da revisão" abaixo; `npm run check` 370/261/10/99, sem regressão |
 | 9 | Validar a migração no banco real | pendente | — | transação revertida + `apply_migration`; precisa de rota Supabase provada |
 | 10 | Publicar com a cobrança desligada | pendente | — | — |
 | 11 | Teste real de R$ 1,00 + abertura | pendente | — | só com o dono: segredos no Supabase, pagamento real com o e-mail da conta Faro, abertura (PR para `main`, Cloudflare para `main`, ligar as duas chaves) |
