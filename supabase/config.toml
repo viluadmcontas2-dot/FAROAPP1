@@ -2,19 +2,19 @@
 # @supabase/server faz a autenticação explícita das funções chamadas pelo usuário.
 
 [functions.criar-checkout-faro]
-verify_jwt = false
+verify_jwt = true
 
 [functions.abrir-portal-faro]
-verify_jwt = false
+verify_jwt = true
 
 [functions.stripe-webhook-faro]
 verify_jwt = false
 
 [functions.excluir-conta-faro]
-verify_jwt = false
+verify_jwt = true
 
 [functions.mercadopago-webhook-faro]
 verify_jwt = false
 
 [functions.cancelar-assinatura-faro]
-verify_jwt = false
+verify_jwt = true

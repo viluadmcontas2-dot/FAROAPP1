@@ -1,4 +1,4 @@
-// Landing de venda (fora do app instalado): promessa + preço + "Assinar e começar". Os passos de instalar SÓ aparecem depois da assinatura.
+// Landing de venda (fora do app instalado): promessa + preço + "Começar teste grátis de 2 dias". Os passos de instalar SÓ aparecem depois da assinatura.
 // Usa o app real com a nuvem FALSA (tests/helpers/conta-harness-entry.js): a URL do Stripe nunca navega, só fica registrada.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,17 +42,19 @@ const redirects = page => page.evaluate(() => window.__redirects);
 const CHECKOUT = { 'criar-checkout-faro': { url: STRIPE } };
 const fill = async (page, email, senha) => { await page.getByLabel('E-mail').fill(email); await page.getByLabel('Senha').fill(senha); };
 
-test('landing de uma tela: promessa, como funciona, preço e botões; sem passos de instalar', { skip }, async () => {
+test('landing de vendas: promessa, como funciona, o que recebe, preço, FAQ e botões; sem passos de instalar', { skip }, async () => {
   const { context, page, errors } = await open({ cfg: { billing: true, users: USERS } });
-  await hasText(page, 'Veja o lucro de verdade do seu dia');
+  await hasText(page, 'Rodou o dia todo. Quanto sobrou de verdade?');
   const body = await text(page);
-  assert.match(body, /2 dias de teste, sem cartão, depois R\$ 22,99\/mês\. Cancele quando quiser\./);
-  assert.match(body, /Tem cupom\? Digite na tela de pagamento\./);
-  await btn(page, 'Assinar e começar').waitFor();
+  assert.match(body, /2 dias grátis, sem cartão\. Depois R\$ 22,99\/mês\./);
+  assert.match(body, /Como funciona/);
+  assert.match(body, /O que você recebe/);
+  assert.match(body, /Perguntas frequentes/);
+  await btn(page, 'Começar teste grátis de 2 dias').waitFor();
   await btn(page, 'Já tenho conta').waitFor();
   assert.equal(await btn(page, 'Enviar link do Faro para meu WhatsApp').count(), 0, 'antes de assinar não há compartilhar');
   assert.doesNotMatch(body, INSTALL_STEPS, 'antes de assinar não existe passo de instalar');
-  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), 'cabe numa tela do celular');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), 'página de vendas rola para ver as seções');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sem rolagem horizontal');
   const small = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => [...el.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.textContent)) && parseFloat(getComputedStyle(el).fontSize) < 13.99).map(el => el.textContent.trim().slice(0, 30)));
   assert.deepEqual(small, [], 'texto >= 14px');
@@ -67,11 +69,11 @@ test('landing de uma tela: promessa, como funciona, preço e botões; sem passos
 
 test('cobrança desligada: preço aparece, botão desativado diz "A assinatura abre em breve" e nada de checkout', { skip }, async () => {
   const { context, page, errors } = await open({ cfg: { billing: false, users: USERS } });
-  await hasText(page, '2 dias de teste, sem cartão, depois R$ 22,99/mês');
+  await hasText(page, '2 dias grátis, sem cartão. Depois R$ 22,99/mês');
   const primary = btn(page, 'A assinatura abre em breve');
   await primary.waitFor();
   assert.equal(await primary.isDisabled(), true);
-  assert.equal(await btn(page, 'Assinar e começar').count(), 0);
+  assert.equal(await btn(page, 'Começar teste grátis de 2 dias').count(), 0);
   await primary.click({ force: true }).catch(() => {});
   assert.deepEqual(await calls(page), [], 'sem criar checkout');
   assert.deepEqual(await redirects(page), []);
@@ -80,9 +82,9 @@ test('cobrança desligada: preço aparece, botão desativado diz "A assinatura a
   await context.close();
 });
 
-test('sem conta: Assinar e começar abre o formulário; criar conta pede para confirmar o e-mail; entrar leva ao checkout', { skip }, async () => {
+test('sem conta: Começar teste grátis de 2 dias abre o formulário; criar conta pede para confirmar o e-mail; entrar leva ao checkout', { skip }, async () => {
   const { context, page, errors } = await open({ cfg: { billing: true, users: USERS, invoke: CHECKOUT } });
-  await btn(page, 'Assinar e começar').click();
+  await btn(page, 'Começar teste grátis de 2 dias').click();
   await btn(page, 'Criar conta e continuar').waitFor();
   assert.deepEqual(await calls(page), [], 'o checkout só abre com sessão');
   // erro diz o que fazer
@@ -120,21 +122,21 @@ test('"Já tenho conta" usa o modo entrar; sem assinatura volta para a landing e
   await btn(page, 'Entrar e continuar').waitFor();
   await fill(page, 'motorista@faro.app', 'senha-forte-1');
   await btn(page, 'Entrar e continuar').click();
-  await btn(page, 'Assinar e começar').waitFor();
+  await btn(page, 'Começar teste grátis de 2 dias').waitFor();
   assert.deepEqual(await calls(page), [], 'quem só entrou ainda não abriu checkout');
   assert.doesNotMatch(await text(page), INSTALL_STEPS);
   await context.close();
 });
 
-test('com sessão: Assinar e começar chama o checkout direto; endereço que não é do Stripe é recusado', { skip }, async () => {
+test('com sessão: Começar teste grátis de 2 dias chama o checkout direto; endereço que não é do Stripe é recusado', { skip }, async () => {
   let t = await open({ cfg: { billing: true, users: USERS, session: { id: 'id-1', email: 'motorista@faro.app' }, invoke: CHECKOUT } });
-  await btn(t.page, 'Assinar e começar').click();
+  await btn(t.page, 'Começar teste grátis de 2 dias').click();
   await t.page.waitForFunction(() => window.__redirects.length === 1);
   assert.deepEqual(await redirects(t.page), [STRIPE]);
   assert.equal(await t.page.getByLabel('Senha').count(), 0, 'já está na conta: sem formulário');
   await t.context.close();
   t = await open({ cfg: { billing: true, users: USERS, session: { id: 'id-1', email: 'motorista@faro.app' }, invoke: { 'criar-checkout-faro': { url: 'https://malvado.example/pagar' } } } });
-  await btn(t.page, 'Assinar e começar').click();
+  await btn(t.page, 'Começar teste grátis de 2 dias').click();
   await hasText(t.page, 'endereço de pagamento inesperado');
   assert.deepEqual(await redirects(t.page), []);
   await t.context.close();
@@ -209,9 +211,9 @@ test('volta do pagamento sem sessão neste navegador: pede para entrar e depois 
 test('pagamento cancelado: volta à landing com aviso e sem instalar', { skip }, async () => {
   const { context, page } = await open({ query: '?faro_cobranca=cancelada', cfg: { billing: true, users: USERS, session: { id: 'id-1', email: 'motorista@faro.app' }, invoke: CHECKOUT } });
   await hasText(page, 'Pagamento cancelado. Você pode tentar de novo.');
-  await btn(page, 'Assinar e começar').waitFor();
+  await btn(page, 'Começar teste grátis de 2 dias').waitFor();
   assert.doesNotMatch(await text(page), INSTALL_STEPS);
-  await btn(page, 'Assinar e começar').click();
+  await btn(page, 'Começar teste grátis de 2 dias').click();
   await page.waitForFunction(() => window.__redirects.length === 1);
   await context.close();
 });
@@ -230,13 +232,13 @@ test('trocar de conta: a landing não carrega o estado da conta anterior', { ski
   const { context, page } = await open({ cfg: { billing: true, users: USERS, session: { id: 'id-1', email: 'motorista@faro.app' }, subs: { 'id-1': SUB('active') } } });
   await hasText(page, 'Assinatura ativa'); // quem já assina e abre a landing vê o instalar
   await btn(page, 'Trocar de conta').click();
-  await btn(page, 'Assinar e começar').waitFor();
+  await btn(page, 'Começar teste grátis de 2 dias').waitFor();
   assert.doesNotMatch(await text(page), /Assinatura ativa|motorista@faro\.app/);
   assert.doesNotMatch(await text(page), INSTALL_STEPS);
   await btn(page, 'Já tenho conta').click();
   await fill(page, 'outro@faro.app', 'senha-forte-2');
   await btn(page, 'Entrar e continuar').click();
-  await btn(page, 'Assinar e começar').waitFor();
+  await btn(page, 'Começar teste grátis de 2 dias').waitFor();
   assert.doesNotMatch(await text(page), /Assinatura ativa|motorista@faro\.app/);
   assert.doesNotMatch(await text(page), INSTALL_STEPS);
   await context.close();

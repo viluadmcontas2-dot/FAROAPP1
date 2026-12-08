@@ -95,8 +95,8 @@ test('6.7 excluir-conta-faro (trazida do remoto, revisada): usuario real autenti
   assert.doesNotMatch(del, /sk_(live|test)_|whsec_/, 'segredo no codigo');
   assert.match(del, /npm:stripe@\d+\.\d+\.\d+/); assert.match(del, /npm:@supabase\/server@\d+\.\d+\.\d+/, 'versoes fixas');
   assert.match(del, /configured\(\)[\s\S]{0,80}503/, 'sem configuracao responde 503');
-  // registrada no config.toml com a mesma politica das outras (verify_jwt=false: a autenticacao e o withSupabase)
-  assert.match(read('supabase/config.toml'), /\[functions\.excluir-conta-faro\]\s*\nverify_jwt = false/);
+  // registrada no config.toml com JWT no gateway (verify_jwt=true) + autenticacao no codigo (withSupabase)
+  assert.match(read('supabase/config.toml'), /\[functions\.excluir-conta-faro\]\s*\nverify_jwt = true/);
   // o banco apaga tudo do usuario em cascata (e o livro de trial usado guarda so hash de e-mail)
   const mig = read('supabase/migrations/20260814173000_faro_commercial_foundation.sql');
   assert.equal((mig.match(/references auth\.users\(id\) on delete cascade/g) || []).length >= 4, true, 'tabelas do usuario sem on delete cascade');
@@ -165,10 +165,11 @@ test('6.7 CORS/cabecalhos das Edge Functions: nenhuma define Access-Control-Allo
   assert.match(checkout, /npm:@supabase\/server@\d+\.\d+\.\d+/);
 });
 
-test('6.8 config.toml: verify_jwt=false e coberto por auth no codigo em TODAS as funcoes', () => {
+test('6.8 config.toml: verify_jwt=true nas funcoes com JWT (gateway) e false so nos webhooks; auth no codigo continua', () => {
   const cfg = read('supabase/config.toml');
-  for (const n of ['criar-checkout-faro', 'abrir-portal-faro', 'stripe-webhook-faro', 'mercadopago-webhook-faro']) assert.match(cfg, new RegExp(`\\[functions\\.${n}\\]\\s*\\nverify_jwt = false`));
-  assert.equal((checkout.match(/auth: 'user'/g) || []).length + (portal.match(/auth: 'user'/g) || []).length, 2, 'funcao com verify_jwt=false sem auth:user no codigo');
+  for (const n of ['criar-checkout-faro', 'abrir-portal-faro', 'excluir-conta-faro', 'cancelar-assinatura-faro']) assert.match(cfg, new RegExp(`\\[functions\\.${n}\\]\\s*\\nverify_jwt = true`));
+  for (const n of ['stripe-webhook-faro', 'mercadopago-webhook-faro']) assert.match(cfg, new RegExp(`\\[functions\\.${n}\\]\\s*\\nverify_jwt = false`));
+  assert.equal((checkout.match(/auth: 'user'/g) || []).length + (portal.match(/auth: 'user'/g) || []).length, 2, 'funcao com JWT sem auth:user no codigo');
   assert.match(webhook, /auth: 'none'[\s\S]*constructEventAsync/);
 });
 

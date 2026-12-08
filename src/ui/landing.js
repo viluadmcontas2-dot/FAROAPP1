@@ -1,4 +1,4 @@
-// Landing de venda (fora do app instalado): promessa, preço e "Assinar e começar". Os passos de instalar só aparecem
+// Landing de venda (fora do app instalado): promessa, preço e "Começar teste grátis de 2 dias". Os passos de instalar só aparecem
 // depois de uma assinatura ativa ou em teste. Sem atalho de produção: o modo instalado é decidido em boot.js.
 import React from 'react';
 import { themeOf } from './theme.js';
@@ -142,16 +142,38 @@ export class Landing extends React.Component {
         h('button', { type: 'button', onClick: this.switchMode, style: { ...ghost, height: 48 } }, s.mode === 'criar' ? 'Já tenho conta' : 'Criar conta nova'),
         h('button', { type: 'button', onClick: this.back, style: { ...ghost, height: 48 } }, 'Voltar'))];
     else body = [
-      h('h1', { key: 'h', style: H1 }, 'Veja o lucro de verdade do seu dia'),
-      h('p', { key: 'p', style: P }, 'Anote o que entrou e o que saiu em segundos. O Faro mostra quanto sobrou de verdade.'),
-      h('p', { key: 'price', style: { margin: '14px 0 0', fontSize: 16, fontWeight: 800, lineHeight: 1.4 } }, '2 dias de teste, sem cartão, depois R$ 22,99/mês. Cancele quando quiser.'),
-      off ? null : h('p', { key: 'cup', style: { margin: '6px 0 0', fontSize: 14, opacity: 0.8 } }, 'Tem cupom? Digite na tela de pagamento.'),
-      h('div', { key: 'sp', style: { height: 24 } }),
+      h('h1', { key: 'h', style: H1 }, 'Rodou o dia todo. Quanto sobrou de verdade?'),
+      h('p', { key: 'p', style: P }, 'O Faro tira gasolina, manutenção e contas do que entrou e mostra seu lucro real por dia — em segundos, sem planilha.'),
+      h('div', { key: 'val', style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginTop: 18 } },
+        h('div', { key: 'v1', style: CHIP }, 'Anote em segundos'),
+        h('div', { key: 'v2', style: CHIP }, 'Desconta o carro'),
+        h('div', { key: 'v3', style: CHIP }, 'Meta do dia pronta')),
+      h('div', { key: 'sp', style: { height: 22 } }),
       s.notice ? h('p', { key: 'no', role: 'status', style: { margin: '0 0 14px', fontSize: 14, fontWeight: 700, color: t.gold } }, s.notice) : null,
       s.msg ? h('div', { key: 'er' }, note(s.msg, s.msg.ok ? 'status' : 'alert')) : null,
       off ? h('button', { key: 'a', disabled: true, 'aria-disabled': true, style: { ...btn, opacity: 0.6, cursor: 'default' } }, 'A assinatura abre em breve')
-        : h('button', { key: 'a', onClick: this.subscribe, disabled: s.busy, style: btn }, 'Assinar e começar'),
+        : h('button', { key: 'a', onClick: this.subscribe, disabled: s.busy, style: btn }, 'Começar teste grátis de 2 dias'),
+      h('p', { key: 'pr', style: { margin: '12px 0 0', textAlign: 'center', fontSize: 14, fontWeight: 700, opacity: 0.85 } }, '2 dias grátis, sem cartão. Depois R$ 22,99/mês.'),
       off || s.user ? null : h('button', { key: 'l', onClick: this.goLogin, style: { ...ghost, marginTop: 10 } }, 'Já tenho conta'),
+      h('h2', { key: 'h2a', style: H2 }, 'Como funciona'),
+      h('div', { key: 'steps', style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        h('div', { key: 's1', style: CARD }, h('span', { style: { ...STEPN, background: t.gold, color: t.goldInk } }, '1'), h('div', { style: { flex: 1 } }, h('div', { style: { fontWeight: 800, fontSize: 15 } }, 'Anote o que entrou e saiu'), h('div', { style: { fontSize: 14, opacity: 0.82, lineHeight: 1.45 } }, 'Corrida, gorjeta, gasto do dia — tudo em segundos.'))),
+        h('div', { key: 's2', style: CARD }, h('span', { style: { ...STEPN, background: t.gold, color: t.goldInk } }, '2'), h('div', { style: { flex: 1 } }, h('div', { style: { fontWeight: 800, fontSize: 15 } }, 'O Faro desconta o carro'), h('div', { style: { fontSize: 14, opacity: 0.82, lineHeight: 1.45 } }, 'Gasolina, manutenção e contas entram no cálculo sozinhas.'))),
+        h('div', { key: 's3', style: CARD }, h('span', { style: { ...STEPN, background: t.gold, color: t.goldInk } }, '3'), h('div', { style: { flex: 1 } }, h('div', { style: { fontWeight: 800, fontSize: 15 } }, 'Veja o lucro real do dia'), h('div', { style: { fontSize: 14, opacity: 0.82, lineHeight: 1.45 } }, 'Quanto sobrou de verdade — e a meta para fechar o dia no azul.')))),
+      h('h2', { key: 'h2b', style: H2 }, 'O que você recebe'),
+      h('div', { key: 'get', style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        ...['Lucro real por dia, semana e mês', 'Meta diária de lucro por dia de pista', 'Ganhos separados por aplicativo', 'Contas e boletos dentro do cálculo', 'De cada R$ 100, quanto é lucro'].map((x, i) => h('div', { key: 'g' + i, style: { display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 15, fontWeight: 600, lineHeight: 1.45 } }, h('span', { style: { color: t.gold, fontWeight: 800 } }, '✓'), h('span', null, x)))),
+      h('div', { key: 'price', style: { marginTop: 6, borderRadius: 24, padding: 20, background: t.goldSoft, border: '1px solid rgba(233,176,75,.35)', display: 'flex', flexDirection: 'column', gap: 4 } },
+        h('span', { style: { fontSize: 14, fontWeight: 800 } }, '2 dias grátis, sem cartão'),
+        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6 } }, h('span', { style: { fontFamily: "'Bricolage Grotesque'", fontSize: 34, fontWeight: 700 } }, 'R$ 22,99'), h('span', { style: { fontSize: 15, fontWeight: 700, opacity: 0.75 } }, '/mês')),
+        h('span', { style: { fontSize: 14, lineHeight: 1.45, opacity: 0.85 } }, 'Pague com Pix ou cartão. Cancele quando quiser.')),
+      h('h2', { key: 'h2c', style: H2 }, 'Perguntas frequentes'),
+      h('div', { key: 'faq', style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+        h('div', { key: 'f1' }, h('div', { style: { fontWeight: 800, fontSize: 15 } }, 'Posso cancelar quando quiser?'), h('div', { style: { fontSize: 14, lineHeight: 1.5, opacity: 0.82, marginTop: 2 } }, 'Sim. Você cancela quando quiser e continua usando até o fim do mês pago.')),
+        h('div', { key: 'f2' }, h('div', { style: { fontWeight: 800, fontSize: 15 } }, 'E se eu não gostar?'), h('div', { style: { fontSize: 14, lineHeight: 1.5, opacity: 0.82, marginTop: 2 } }, 'Você tem 7 dias após a cobrança para pedir reembolso total, pelo WhatsApp.')),
+        h('div', { key: 'f3' }, h('div', { style: { fontWeight: 800, fontSize: 15 } }, 'Como eu pago?'), h('div', { style: { fontSize: 14, lineHeight: 1.5, opacity: 0.82, marginTop: 2 } }, 'Com Pix, no débito automático, ou cartão de crédito, pelo Mercado Pago. O teste grátis não pede cartão.'))),
+      off ? null : h('button', { key: 'a2', onClick: this.subscribe, disabled: s.busy, style: { ...btn, marginTop: 6 } }, 'Começar teste grátis de 2 dias'),
+      h('p', { key: 'fin', style: { margin: '12px 0 0', textAlign: 'center', fontSize: 14, opacity: 0.75 } }, 'Sem compromisso. Cancele quando quiser.'),
       s.user ? h('div', { key: 'u', style: { marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 14 } },
         h('span', { style: { opacity: 0.8, overflowWrap: 'anywhere' } }, s.user.email), h('button', { onClick: this.signOut, style: { ...ghost, width: 'auto', height: 44, padding: '0 16px', fontSize: 14 } }, 'Trocar de conta')) : null];
     return h('main', { 'aria-label': 'Faro', style: { position: 'fixed', inset: 0, background: t.bg, color: t.ink, fontFamily: "'Manrope',system-ui,sans-serif", WebkitFontSmoothing: 'antialiased', overflowY: 'auto' } },
@@ -162,3 +184,7 @@ export class Landing extends React.Component {
 }
 const H1 = { margin: 0, fontFamily: "'Bricolage Grotesque'", fontSize: 36, lineHeight: 1.05, fontWeight: 700, letterSpacing: -1.2, textWrap: 'pretty' };
 const P = { margin: '12px 0 0', fontSize: 16, lineHeight: 1.5, opacity: 0.82, textWrap: 'pretty' };
+const H2 = { margin: '34px 0 12px', fontFamily: "'Bricolage Grotesque'", fontSize: 24, fontWeight: 700, letterSpacing: -0.5, textWrap: 'pretty' };
+const CHIP = { padding: '12px 10px', borderRadius: 16, background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.1)', fontSize: 14, fontWeight: 700, lineHeight: 1.3, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' };
+const CARD = { display: 'flex', gap: 12, alignItems: 'flex-start', padding: 14, borderRadius: 20, background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.1)' };
+const STEPN = { flex: 'none', width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 15 };

@@ -372,5 +372,5 @@ test('MP config.toml: mercadopago-webhook-faro registrada com verify_jwt explíc
 
 test('MP config.toml: cancelar-assinatura-faro registrada com verify_jwt explícito', () => {
   const toml = readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8');
-  assert.match(toml, /\[functions\.cancelar-assinatura-faro\]\s*\nverify_jwt = false/);
+  assert.match(toml, /\[functions\.cancelar-assinatura-faro\]\s*\nverify_jwt = true/);
 });

@@ -128,7 +128,7 @@ test('instalado: standalone (Android) e navigator.standalone (iOS) abrem o app',
 test('sem assinar (build de produção): só a landing de venda, nunca os passos de instalar', { skip }, async () => {
   for (const ua of [UA.android, UA.iphone, UA.instagram]) {
     const { context, page, errors } = await open({ viewport: PHONE, userAgent: ua, isMobile: true, hasTouch: true }, null, { assinante: false, base: realServer });
-    await page.waitForFunction(() => document.body.innerText.includes('Veja o lucro de verdade do seu dia'));
+    await page.waitForFunction(() => document.body.innerText.includes('Rodou o dia todo. Quanto sobrou de verdade?'));
     const body = await text(page);
     assert.match(body, /A assinatura abre em breve/);
     assert.doesNotMatch(body, /Toque em Compartilhar|Adicionar à Tela de Início|Instalar o Faro|Instale o Faro|Abra no Safari|Copiar link/);
