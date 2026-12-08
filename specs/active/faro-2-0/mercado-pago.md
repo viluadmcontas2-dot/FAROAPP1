@@ -118,9 +118,10 @@ Cada passo tem volta.
 ## Riscos R1–R8
 
 - Texto original perdido com a branch. Ver ADR 0011, seção
-  "Riscos conhecidos" — reconstruir antes da tarefa 1.
-- Conhecido pelas notas: R4 — o webhook pode não existir para
-  assinaturas, por isso a sincronização ativa.
+  "Riscos conhecidos": R1–R3 e R5–R8 seguem com o texto perdido e
+  não foram reconstruídos (não inventar); só o R4 é conhecido —
+  o webhook pode não existir para assinaturas, por isso a
+  sincronização ativa.
 
 ## Fora desta entrega
 

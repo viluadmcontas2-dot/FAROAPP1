@@ -1,13 +1,24 @@
 import { withSupabase } from 'npm:@supabase/server@1.4.1';
-import Stripe from 'npm:stripe@22.5.0';
-import { checkoutTrialParams, paymentCollectionFor, hasBlockingSubscription, stripeFailure } from '../_shared/faro-billing.js';
+import {
+  hasMpLivePreapproval,
+  MP_API_BASE,
+  MP_MONTHLY_AMOUNT,
+  MP_CURRENCY
+} from '../_shared/faro-billing.js';
 
-const stripeSecret = Deno.env.get('STRIPE_SECRET_KEY') || '';
-const priceId = Deno.env.get('STRIPE_FARO_MONTHLY_PRICE_ID') || '';
+const mpAccessToken = Deno.env.get('MP_ACCESS_TOKEN') || '';
 const appUrl = Deno.env.get('FARO_APP_URL') || '';
+const MP_TIMEOUT_MS = 10_000;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
+// Checkout do Faro no Mercado Pago (ADR 0011): cria uma assinatura recorrente
+// SEM plano via POST /preapproval e devolve o init_point para o app abrir.
+// O teste de 2 dias é concedido pelo próprio Faro (ADR 0010), sem cartão:
+// com trial disponível, a primeira cobrança é adiada para o fim do trial
+// (auto_recurring.start_date — DEDUÇÃO, NÃO PROVADO que o Mercado Pago
+// respeita o start_date; o teste real de R$ 1,00 precisa confirmar).
+// payer_email é sempre o e-mail da conta no JWT — nunca vem do cliente.
 export default {
   fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
     if (req.method !== 'POST') return json({ error: 'Método não permitido.' }, 405);
@@ -15,40 +26,44 @@ export default {
     if (!userId) return json({ error: 'Sessão inválida.' }, 401);
     if (ctx.jwtClaims?.is_anonymous === true) return json({ error: 'Crie sua conta com e-mail para assinar.' }, 403);
     if (!(Deno.env.get('FARO_BILLING_ENABLED') === 'true')) return json({ error: 'Cobrança ainda não aberta.' }, 503);
-    if (!stripeSecret || !priceId || !appUrl) return json({ error: 'Cobrança ainda não configurada.' }, 503);
+    if (!mpAccessToken || !appUrl) return json({ error: 'Cobrança ainda não configurada.' }, 503);
     if (!/^https:\/\/[^\s]+$/.test(appUrl)) return json({ error: 'Cobrança ainda não configurada.' }, 503);
 
-    const stripe = new Stripe(stripeSecret);
+    const email = String(ctx.jwtClaims?.email || ctx.userClaims?.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Crie sua conta com e-mail para assinar.' }, 403);
+
     const { data: existing, error: readError } = await ctx.supabaseAdmin
       .from('faro_subscriptions')
-      .select('stripe_customer_id,stripe_subscription_id,status')
+      .select('mp_preapproval_id,mp_status,status')
       .eq('user_id', userId)
       .maybeSingle();
     if (readError) return json({ error: 'Não foi possível preparar a assinatura.' }, 500);
 
-    try {
-      // Já tem assinatura viva: não cria outra cobrança; o caminho é o portal.
-      if (hasBlockingSubscription(existing) && existing?.stripe_customer_id) {
-        const portal = await stripe.billingPortal.sessions.create({
-          customer: existing.stripe_customer_id,
-          return_url: `${appUrl}?faro_cobranca=portal`
+    // Já tem preapproval vivo: autorizado = já assinou; pendente = devolve o
+    // init_point relido (não cria outra — armadilha da assinatura duplicada).
+    if (hasMpLivePreapproval(existing)) {
+      if (String(existing?.mp_status || '').toLowerCase() === 'authorized') {
+        return json({ error: 'Você já tem uma assinatura ativa.' }, 409);
+      }
+      try {
+        const reread = await fetch(`${MP_API_BASE}/preapproval/${encodeURIComponent(String(existing?.mp_preapproval_id))}`, {
+          headers: { Authorization: `Bearer ${mpAccessToken}` },
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS)
         });
-        return json({ url: portal.url, portal: true });
+        if (!reread.ok) return json({ error: 'Não foi possível preparar a assinatura.' }, 502);
+        const current = await reread.json();
+        if (String(current?.status || '').toLowerCase() === 'authorized') {
+          return json({ error: 'Você já tem uma assinatura ativa.' }, 409);
+        }
+        if (String(current?.status || '').toLowerCase() === 'pending' && typeof current?.init_point === 'string' && current.init_point) {
+          return json({ url: current.init_point, reused: true });
+        }
+      } catch {
+        return json({ error: 'Não foi possível preparar a assinatura.' }, 502);
       }
+    }
 
-      let customerId = existing?.stripe_customer_id || null;
-      if (!customerId) {
-        const customer = await stripe.customers.create(
-          { metadata: { faro_user_id: userId } },
-          { idempotencyKey: `faro-customer-${userId}` }
-        );
-        customerId = customer.id;
-        const { error: saveCustomerError } = await ctx.supabaseAdmin
-          .from('faro_subscriptions')
-          .upsert({ user_id: userId, stripe_customer_id: customerId, status: 'inactive', updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-        if (saveCustomerError) return json({ error: 'Não foi possível vincular a assinatura à sua conta.' }, 500);
-      }
-
+    try {
       const { data: reservation, error: reserveError } = await ctx.supabaseAdmin
         .rpc('faro_reserve_checkout', { p_user_id: userId })
         .single();
@@ -66,46 +81,60 @@ export default {
       }
       const trialDays = Number(trialDaysData) > 0 ? Number(trialDaysData) : 0;
 
-      // Chave estável por (usuário, janela de 30 min, com/sem trial): duplo toque não cria duas sessões.
+      // Chave estável por (usuário, janela de 30 min): duplo toque não cria dois preapprovals.
       const windowMs = 30 * 60 * 1000;
       const windowIndex = Math.floor(Date.now() / windowMs);
-      const expiresAt = Math.floor(((windowIndex + 1) * windowMs) / 1000) + 30 * 60;
-      let session;
+      const expiresAt = new Date((windowIndex + 1) * windowMs + 30 * 60 * 1000).toISOString();
+      let preapproval: any;
       try {
-        session = await stripe.checkout.sessions.create({
-          mode: 'subscription',
-          customer: customerId,
-          line_items: [{ price: priceId, quantity: 1 }],
-          allow_promotion_codes: true,
-          payment_method_collection: paymentCollectionFor(trialDays),
-          integration_identifier: 'faro_finance_qmvktzra',
-          client_reference_id: userId,
-          metadata: { faro_user_id: userId },
-          subscription_data: { metadata: { faro_user_id: userId }, ...checkoutTrialParams(trialDays) },
-          expires_at: expiresAt,
-          success_url: `${appUrl}?faro_cobranca=retorno`,
-          cancel_url: `${appUrl}?faro_cobranca=cancelada`
-        }, { idempotencyKey: `faro-checkout-${userId}-${windowIndex}-${trialDays > 0 ? 't' : 'n'}` });
-      } catch (error) {
+        const res = await fetch(`${MP_API_BASE}/preapproval`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${mpAccessToken}`,
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': `faro-mp-preapproval-${userId}-${windowIndex}`
+          },
+          body: JSON.stringify({
+            reason: 'Faro 2.0 — assinatura mensal',
+            status: 'pending',
+            external_reference: userId,
+            payer_email: email,
+            back_url: `${appUrl}?faro_cobranca=retorno`,
+            auto_recurring: {
+              frequency: 1,
+              frequency_type: 'months',
+              transaction_amount: MP_MONTHLY_AMOUNT,
+              currency_id: MP_CURRENCY,
+              // Com trial, a primeira cobrança cai no fim do trial (dedução, não provado).
+              ...(trialDays > 0 ? { start_date: new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString() } : {})
+            }
+          }),
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS)
+        });
+        if (!res.ok) {
+          await ctx.supabaseAdmin.rpc('faro_release_checkout', { p_user_id: userId });
+          return json({ error: 'O provedor de pagamento não respondeu como esperado. Tente de novo em instantes.' }, 502);
+        }
+        preapproval = await res.json();
+      } catch {
         await ctx.supabaseAdmin.rpc('faro_release_checkout', { p_user_id: userId });
-        throw error;
+        return json({ error: 'O provedor de pagamento não respondeu como esperado. Tente de novo em instantes.' }, 502);
       }
 
-      if (!session.url) {
+      if (!preapproval?.init_point || !preapproval?.id) {
         await ctx.supabaseAdmin.rpc('faro_release_checkout', { p_user_id: userId });
         return json({ error: 'Checkout indisponível agora.' }, 503);
       }
       await ctx.supabaseAdmin.rpc('faro_save_checkout', {
         p_user_id: userId,
-        p_session_id: session.id,
-        p_url: session.url,
-        p_expires_at: new Date(session.expires_at * 1000).toISOString()
+        p_session_id: String(preapproval.id),
+        p_url: String(preapproval.init_point),
+        p_expires_at: expiresAt
       });
-      return json({ url: session.url, trialDays });
-    } catch (error) {
-      console.error('FARO checkout falhou', (error as { type?: string })?.type || 'erro');
-      const failure = stripeFailure(error);
-      return json(failure.body, failure.status);
+      return json({ url: preapproval.init_point, trialDays });
+    } catch {
+      console.error('FARO checkout MP falhou');
+      return json({ error: 'Algo deu errado do nosso lado. Tente de novo em instantes.' }, 500);
     }
   })
 };

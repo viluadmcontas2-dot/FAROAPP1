@@ -18,9 +18,10 @@ test('webhook/shared: status desconhecido => inactive; período lido dos itens; 
   assert.match(shared, /'inactive'/); assert.match(shared, /items\?\.data\?\.\[0\]\?\.current_period_end/);
   assert.match(shared, /parent\?\.subscription_details/);
 });
-test('checkout/portal: só POST, exigem usuário autenticado, app url https; checkout não duplica assinatura viva', () => {
+test('checkout/portal: só POST, exigem usuário autenticado, app url https; portal não duplica assinatura viva (Stripe); checkout não duplica preapproval (Mercado Pago)', () => {
   for (const f of [checkout, portal]) { assert.match(f, /req\.method !== 'POST'/); assert.match(f, /auth: 'user'/); assert.match(f, /https:\\\/\\\//); }
-  assert.match(checkout, /hasBlockingSubscription\(existing\)/); assert.match(checkout, /billingPortal\.sessions\.create/); assert.match(checkout, /409/);
+  assert.match(portal, /billingPortal\.sessions\.create/);
+  assert.match(checkout, /hasMpLivePreapproval\(existing\)/); assert.match(checkout, /409/);
   assert.doesNotMatch(checkout + portal, /await req\.json|searchParams|body\.(price|customer|user)/, 'não confia em entrada do cliente');
 });
 test('config.toml: toda função listada com verify_jwt explícito e autenticação feita no código', () => {
@@ -33,14 +34,13 @@ test('migração faro_save_state: revoga escrita direta, limites e schema 2', ()
   assert.match(sql, /524288/); assert.match(sql, /set search_path = ''/); assert.match(sql, /revoke all on function public\.faro_save_state[^;]*from public, anon/);
 });
 
-test('checkout: trial de 2 dias UMA vez (decidido no banco), cartão conforme elegibilidade, idempotência estável por usuário+janela', () => {
-  assert.match(checkout, /import \{[^}]*paymentCollectionFor[^}]*\} from '\.\.\/_shared\/faro-billing\.js'/);
-  assert.match(checkout, /faro_trial_days_for/); assert.match(checkout, /checkoutTrialParams\(/);
-  assert.match(checkout, /payment_method_collection: paymentCollectionFor\(trialDays\)/); assert.match(checkout, /subscription_data: \{.*\.\.\.checkoutTrialParams\(trialDays\)/);
-  assert.match(checkout, /idempotencyKey: `faro-checkout-\$\{userId\}-\$\{windowIndex\}-\$\{trialDays > 0 \? 't' : 'n'\}`/);
-  assert.match(checkout, /allow_promotion_codes: true/, 'cupom RATAO continua valendo');
+test('checkout: trial de 2 dias UMA vez (decidido no banco) adia a primeira cobrança; idempotência estável por usuário+janela', () => {
+  assert.match(checkout, /faro_trial_days_for/);
+  assert.match(checkout, /start_date: new Date\(Date\.now\(\) \+ trialDays \* 24 \* 60 \* 60 \* 1000\)\.toISOString\(\)/);
+  assert.match(checkout, /X-Idempotency-Key': `faro-mp-preapproval-\$\{userId\}-\$\{windowIndex\}`/);
   assert.doesNotMatch(checkout, /trial_period_days:\s*\d+/, 'dias vêm do banco, não do código');
-  assert.ok(checkout.indexOf('faro_trial_days_for') < checkout.indexOf('checkout.sessions.create'));
+  assert.doesNotMatch(checkout, /allow_promotion_codes/, 'cupons fora desta entrega (ADR 0011)');
+  assert.ok(checkout.indexOf('faro_trial_days_for') < checkout.indexOf('fetch(`${MP_API_BASE}/preapproval`, {'));
 });
 test('checkout: anônimo recusado, cobrança só com FARO_BILLING_ENABLED', () => {
   assert.match(checkout, /is_anonymous === true[^\n]*403/); assert.match(checkout, /FARO_BILLING_ENABLED/);

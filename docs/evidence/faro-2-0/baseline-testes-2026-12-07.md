@@ -77,3 +77,34 @@ teste que passava, o passo volta.
   (caminhos /usr/lib/postgresql, su postgres). Nada foi inventado:
   a migration e o teste SQL seguem sem execução local. A validação
   no banco real é o passo 9 da fila.
+
+## Tarefa 2 — funções do servidor (2026-12-07)
+
+- Nova `supabase/functions/mercadopago-webhook-faro/index.ts`
+  (valida x-signature HMAC-SHA256, idempotência em
+  `faro_mp_webhook_events` pelo x-request-id, relê o preapproval
+  na API e mapeia para `faro_subscriptions`); `criar-checkout-faro`
+  e `excluir-conta-faro` reescritas para o Mercado Pago; regras
+  puras novas em `supabase/functions/_shared/faro-billing.js`
+  (mapa de estados, fim do período pago, verificação da assinatura).
+  Funções do Stripe intocadas.
+- Testes: `tests/mercado-pago-funcoes.test.mjs` (16 testes novos:
+  unidade das regras puras + contrato estático do webhook, do
+  checkout e da exclusão). `tests/backend-edge-contract.test.mjs`
+  e `tests/seguranca-edge-segredos-deps.test.mjs` atualizados do
+  contrato Stripe do checkout para o contrato Mercado Pago.
+- Placar `npm run check` após a tarefa: 354 testes, 245 pass,
+  10 fail, 99 skipped (rodada 2 de confirmação; a rodada 1 marcou
+  354/244/11/99 — a 11ª falha foi o app-template-compiler:92, a
+  mesma flutuação já registrada após o PR #41). Referência antes
+  da tarefa: 338/229/10/99 — 16 testes novos, todos passando,
+  sem regressão. As 10 falhas são as da base (graphify-gate 1,
+  graphify-global 3, seguranca-edge-segredos-deps 7.4,
+  seguranca-sw-estado 3.2, seguranca-xss-csp 4).
+- As funções TypeScript não são executadas pela suíte (Deno não
+  roda offline aqui); a sintaxe foi conferida com esbuild no PC
+  antes do commit.
+- Segue não provado: chamada real à API, webhook real, formato
+  exato da x-signature, regra do período pago e `start_date` do
+  trial — tudo marcado NÃO PROVADO no código e no ledger
+  (`docs/evidence/faro-2-0/ledger-tarefas.md`).

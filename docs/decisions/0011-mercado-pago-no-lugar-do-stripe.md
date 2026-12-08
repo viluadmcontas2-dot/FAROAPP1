@@ -73,6 +73,11 @@ sobre o comportamento do Mercado Pago é "não provado" (ver
 
 ## Riscos conhecidos (R1–R8)
 
-- Texto original perdido com a branch — reconstruir antes da
-  tarefa 1. Conhecido pelas notas: R4 — o webhook pode não existir
-  para assinaturas, por isso a sincronização ativa.
+- O texto original de R1–R3 e de R5–R8 foi perdido com a branch
+  formatada e NÃO foi reconstruído: não consta nas notas do Drive
+  de 26/10/2026 nem em nenhuma outra fonte consultada em 07/12/2026.
+  Não inventar os demais riscos — eles seguem como "texto perdido"
+  até que o dono ou uma fonte original os recupere.
+- Só o R4 é conhecido, pelas notas: o webhook pode não existir
+  para assinaturas, por isso a sincronização ativa (o estado é
+  sempre relido do Mercado Pago).

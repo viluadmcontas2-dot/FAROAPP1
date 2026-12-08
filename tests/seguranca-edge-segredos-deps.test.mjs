@@ -110,22 +110,24 @@ test('6.4 webhook: nunca confia em campos do evento sem assinatura; usuario vem 
   assert.doesNotMatch(webhook, /console\.(log|info|warn|error)\([^)]*(rawBody|event\.data|object\b\)|email)/, 'log com corpo/dados do evento');
 });
 
-test('6.5 checkout: exige JWT de usuario, ignora o corpo do cliente (user_id, price, trial_period_days), URLs fixas do ambiente', () => {
+test('6.5 checkout: exige JWT de usuario, ignora o corpo do cliente (user_id, payer_email), URLs fixas do ambiente', () => {
   assert.match(checkout, /withSupabase\(\{ auth: 'user' \}/, 'checkout sem autenticacao de usuario');
   assert.match(checkout, /ctx\.userClaims\?\.id \|\| ctx\.jwtClaims\?\.sub/, 'o usuario deve vir do JWT validado (userClaims.id; o tipo UserClaims NAO tem sub)');
   assert.doesNotMatch(checkout, /userClaims\?\.(sub|is_anonymous)/, 'userClaims nao tem sub nem is_anonymous');
   assert.doesNotMatch(checkout, /req\.json\(\)|req\.text\(\)|req\.formData\(\)|req\.body|searchParams|url\.search/, 'o checkout le o corpo/query do cliente');
-  assert.doesNotMatch(checkout, /body\.(user_id|userId|price|priceId|trial|trial_period_days|success_url|cancel_url|return_url)/);
-  assert.match(checkout, /const priceId = Deno\.env\.get\('STRIPE_FARO_MONTHLY_PRICE_ID'\)/, 'preco vem do ambiente');
-  assert.match(checkout, /line_items: \[\{ price: priceId, quantity: 1 \}\]/);
-  assert.match(checkout, /success_url: `\$\{appUrl\}\?faro_cobranca=retorno`/);
-  assert.match(checkout, /cancel_url: `\$\{appUrl\}\?faro_cobranca=cancelada`/);
-  assert.match(checkout, /return_url: `\$\{appUrl\}\?faro_cobranca=portal`/);
+  assert.doesNotMatch(checkout, /body\.(user_id|userId|price|priceId|trial|payer_email|external_reference|success_url|cancel_url|return_url)/);
+  assert.match(checkout, /const mpAccessToken = Deno\.env\.get\('MP_ACCESS_TOKEN'\)/, 'segredo vem do ambiente');
+  assert.match(checkout, /fetch\(`\$\{MP_API_BASE\}\/preapproval`, \{\s+method: 'POST'/, 'cria o preapproval na API do Mercado Pago');
+  assert.match(checkout, /status: 'pending'/);
+  assert.match(checkout, /external_reference: userId/);
+  assert.match(checkout, /payer_email: email/, 'payer_email e o e-mail da conta no JWT, nunca do cliente');
+  assert.match(checkout, /back_url: `\$\{appUrl\}\?faro_cobranca=retorno`/);
+  assert.match(checkout, /transaction_amount: MP_MONTHLY_AMOUNT/);
+  assert.match(checkout, /currency_id: MP_CURRENCY/);
   assert.match(checkout, /\^https:\\\/\\\/\[\^\\s\]\+\$/, 'FARO_APP_URL deve ser https');
-  // trial: so o numero que o BANCO devolve (faro_trial_days_for) entra em subscription_data
+  // trial: so o numero que o BANCO devolve (faro_trial_days_for) adia a primeira cobrança (start_date)
   assert.match(checkout, /rpc\('faro_trial_days_for', \{ p_user_id: userId \}\)/);
-  assert.match(checkout, /\.\.\.checkoutTrialParams\(trialDays\)/);
-  assert.match(checkout, /payment_method_collection: paymentCollectionFor\(trialDays\)/, 'cartão depende da elegibilidade decidida no banco');
+  assert.match(checkout, /start_date: new Date\(Date\.now\(\) \+ trialDays \* 24 \* 60 \* 60 \* 1000\)\.toISOString\(\)/);
   assert.match(checkout, /ctx\.jwtClaims\?\.is_anonymous === true[\s\S]{0,80}403/, 'conta anonima nao assina');
   assert.match(checkout, /req\.method !== 'POST'[\s\S]{0,80}405/);
   assert.match(checkout, /Deno\.env\.get\('FARO_BILLING_ENABLED'\) === 'true'/, 'interruptor de cobranca fail-closed');
@@ -162,7 +164,7 @@ test('6.7 CORS/cabecalhos das Edge Functions: nenhuma define Access-Control-Allo
 
 test('6.8 config.toml: verify_jwt=false e coberto por auth no codigo em TODAS as funcoes', () => {
   const cfg = read('supabase/config.toml');
-  for (const n of ['criar-checkout-faro', 'abrir-portal-faro', 'stripe-webhook-faro']) assert.match(cfg, new RegExp(`\\[functions\\.${n}\\]\\s*\\nverify_jwt = false`));
+  for (const n of ['criar-checkout-faro', 'abrir-portal-faro', 'stripe-webhook-faro', 'mercadopago-webhook-faro']) assert.match(cfg, new RegExp(`\\[functions\\.${n}\\]\\s*\\nverify_jwt = false`));
   assert.equal((checkout.match(/auth: 'user'/g) || []).length + (portal.match(/auth: 'user'/g) || []).length, 2, 'funcao com verify_jwt=false sem auth:user no codigo');
   assert.match(webhook, /auth: 'none'[\s\S]*constructEventAsync/);
 });

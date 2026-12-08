@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.excluir-conta-faro]
 verify_jwt = false
+
+[functions.mercadopago-webhook-faro]
+verify_jwt = false

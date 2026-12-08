@@ -39,3 +39,70 @@ export const stripeFailure = error => {
   }
   return { status: 500, body: { error: 'Algo deu errado do nosso lado. Tente de novo em instantes.' } };
 };
+// ---------- Mercado Pago (ADR 0011) ---------------------------------------------------------------
+// Tudo aqui é regra pura (sem rede, sem segredo), igual ao bloco do Stripe acima.
+// Fatos da documentação do Mercado Pago, lidos em 26/10/2026, NÃO testados contra
+// a API real: sem prova, o comportamento é "não provado" (regra 8 do repositório).
+
+export const MP_API_BASE = 'https://api.mercadopago.com';
+// Preço da assinatura mensal (ADR 0010): R$ 22,99/mês, sem plano, cobrança recorrente.
+export const MP_MONTHLY_AMOUNT = 22.99;
+export const MP_CURRENCY = 'BRL';
+
+// Estado cru do Mercado Pago -> status do Faro (coluna `status` de faro_subscriptions).
+// `mp_status` guarda o estado cru; estados desconhecidos devolvem null e NÃO mudam
+// o status do Faro. "cancelled" (com dois l) e "canceled" são o mesmo estado.
+const MP_STATUS_MAP = { pending: 'pending', authorized: 'active', paused: 'paused', canceled: 'canceled', cancelled: 'canceled' };
+export const mapMpPreapprovalStatus = value => MP_STATUS_MAP[String(value || '').toLowerCase()] || null;
+
+// Preapproval vivo para o checkout: autorizado (já assinou) ou pendente (autorização em aberto).
+const MP_LIVE_STATUS = new Set(['authorized', 'pending']);
+export const hasMpLivePreapproval = row => Boolean(row?.mp_preapproval_id && MP_LIVE_STATUS.has(String(row?.mp_status || '').toLowerCase()));
+
+// Fim do período pago de um preapproval (para `current_period_end`).
+// NÃO PROVADO (dedução): a resposta do GET /preapproval pode trazer `next_payment_date`
+// (próxima cobrança); quando ela existe e é uma data futura válida, ela é o fim do
+// período pago. Sem ela, cai no ciclo mensal a partir de agora (assinatura mensal).
+// O teste real de R$ 1,00 precisa confirmar o que o GET /preapproval devolve.
+export const mpPeriodEndFrom = (preapproval, nowMs = Date.now()) => {
+  const next = preapproval?.next_payment_date ? Date.parse(String(preapproval.next_payment_date)) : NaN;
+  if (Number.isFinite(next) && next > nowMs) return new Date(next).toISOString();
+  return new Date(nowMs + 30 * 24 * 60 * 60 * 1000).toISOString();
+};
+
+// Assinatura do webhook do Mercado Pago (x-signature: `ts=...;v1=...`, mais x-request-id).
+// Formato do manifesto, segundo a documentação do Mercado Pago:
+//   `id:{data.id};request-id:{x-request-id};ts:{ts};`
+// HMAC-SHA256 com MP_WEBHOOK_SECRET, em hexadecimal. NÃO PROVADO contra um webhook
+// real: se o Mercado Pago enviar o formato legado (`{data.id}{ts}`), ele também é
+// aceito aqui (a segurança é a mesma — os dois exigem o segredo); o teste real dirá
+// qual formato chega de verdade.
+export const parseMpSignature = header => {
+  if (typeof header !== 'string') return null;
+  const parts = Object.fromEntries(header.split(',').map(p => {
+    const i = p.indexOf('=');
+    return i < 0 ? [p.trim(), ''] : [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+  }));
+  if (!parts.ts || !parts.v1) return null;
+  return { ts: parts.ts, v1: parts.v1.toLowerCase() };
+};
+
+const hexOf = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+const timingSafeEqualHex = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+};
+
+export const verifyMpSignature = async ({ secret, requestId, notificationId, ts, v1 }) => {
+  if (!secret || !requestId || !notificationId || !ts || !v1) return false;
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sign = async manifest => hexOf(await globalThis.crypto.subtle.sign(
+    'HMAC', key, new TextEncoder().encode(manifest)));
+  // Manifesto documentado; em seguida o formato legado.
+  if (timingSafeEqualHex(await sign(`id:${notificationId};request-id:${requestId};ts:${ts};`), v1)) return true;
+  return timingSafeEqualHex(await sign(`${notificationId}${ts}`), v1);
+};
