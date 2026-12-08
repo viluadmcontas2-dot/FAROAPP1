@@ -2,7 +2,7 @@
 export const DEFAULT_CONFIG = Object.freeze({
   supabaseUrl: 'https://mjbyqhreptllilkggiri.supabase.co',
   supabasePublishableKey: 'sb_publishable_UBGdQk2oIJyuWgEcDpK59Q_RFvwWQzS',
-  billingEnabled: false,
+  billingEnabled: true,
   pushEnabled: false,
   pushPublicKey: ''
 });

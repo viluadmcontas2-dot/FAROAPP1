@@ -16,7 +16,7 @@ const rejectsCode = (p, code) => assert.rejects(p, e => e instanceof BackendErro
 test('config: billing/push só ligam com true e URL https; sem chave => não configurado', () => {
   assert.equal(readConfig({ supabaseUrl: 'http://x', supabasePublishableKey: 'k', billingEnabled: true }).configured, false);
   assert.equal(readConfig({ supabaseUrl: 'https://x.co', supabasePublishableKey: 'k', billingEnabled: 'true' }).billingEnabled, false);
-  assert.equal(readConfig(undefined).billingEnabled, false); // padrão público: fail-closed
+  assert.equal(readConfig(undefined).billingEnabled, true); // cobrança ligada: Mercado Pago ao vivo
   assert.equal(readConfig(undefined).configured, true);
 });
 
