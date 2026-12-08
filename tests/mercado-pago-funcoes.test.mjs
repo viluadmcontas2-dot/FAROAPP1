@@ -4,7 +4,9 @@
 // Correção dos achados da revisão (passo 8, 08/12/2026): F1 (tópico e corpo
 // do webhook), F2 (renovação), F3 (trial registrado), N1 (cancelamento),
 // N6 (x-request-id), N7 (manifesto legado removido) e testes de runtime do
-// webhook com as regras puras de extração (N8).
+// webhook com as regras puras de extração (N8). Simplificação de 08/12/2026:
+// inadimplente só-MP atualiza o pagamento por novo checkout (o preapproval
+// antigo é cancelado antes, para não duplicar; autorizado em dia segue 409).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
@@ -303,6 +305,17 @@ test('MP checkout: trial decidido no banco adia a primeira cobrança; reuso e id
   assert.match(checkout, /faro_release_checkout/);
   assert.match(checkout, /decision === 'reuse'/);
   assert.match(checkout, /decision === 'busy'/);
+});
+
+test('MP checkout: pagamento em atraso (past_due/unpaid) cancela o preapproval antigo antes de criar outro; autorizado em dia continua 409', () => {
+  assert.match(checkout, /existing\?\.status === 'past_due' \|\| existing\?\.status === 'unpaid'/, 'só o atraso abre exceção ao 409');
+  assert.match(checkout, /method: 'PUT'/, 'cancelamento via PUT');
+  assert.match(checkout, /\/preapproval\/\$\{encodeURIComponent\(String\(existing\?\.mp_preapproval_id\)\)\}/, 'cancela o preapproval antigo');
+  assert.match(checkout, /status: 'cancelled'/, 'cancelamento com status cancelled');
+  assert.match(checkout, /O cancelamento não foi confirmado\. Tente de novo\./, 'cancelamento sem confirmação aborta');
+  const at = k => checkout.indexOf(k);
+  assert.ok(at("past_due") < at('Você já tem uma assinatura ativa.'), 'o 409 só vale quando não é pagamento em atraso');
+  assert.ok(at('cancelled') < at("fetch(`${MP_API_BASE}/preapproval`, {"), 'o antigo é cancelado antes de criar o novo');
 });
 
 // ---------- exclusão reescrita (contrato estático) ----------

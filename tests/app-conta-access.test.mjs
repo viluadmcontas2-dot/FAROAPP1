@@ -114,6 +114,23 @@ test('tela Conta: assinante só-MP cancela pela API; assinante Stripe usa o port
   assert.match(backend, /cancelSubscription,/, 'cancelSubscription é exportado');
 });
 
+// Inadimplente (simplificação, 08/12/2026): quem só tem Mercado Pago atualiza
+// o pagamento por um novo checkout (o portal do Stripe devolve 404 sem
+// stripe_customer_id); assinante Stripe continua no portal.
+test('tela Conta: inadimplente só-MP atualiza o pagamento por novo checkout; Stripe usa o portal', () => {
+  const src = readFileSync(new URL('../src/ui/vals-secondary.js', import.meta.url), 'utf8');
+  const pastDue = src.split('\n').find(l => l.includes("case 'past_due': case 'unpaid':"));
+  assert.ok(pastDue, 'caso past_due/unpaid existe');
+  assert.match(pastDue, /action: isMp \? 'checkout' : 'portal'/, 'MP vai para novo checkout, Stripe abre o portal');
+  assert.match(pastDue, /label: 'Atualizar pagamento'/);
+  assert.match(src, /checkout: conta\.checkout/, 'a ação checkout chama conta.checkout');
+  const backend = readFileSync(new URL('../src/data/backend.js', import.meta.url), 'utf8');
+  assert.match(backend, /invokeAndGo\('criar-checkout-faro'/, 'checkout abre criar-checkout-faro');
+  const actions = readFileSync(new URL('../src/ui/conta-actions.js', import.meta.url), 'utf8');
+  assert.match(actions, /async checkout\(\)/, 'conta.checkout existe');
+  assert.match(actions, /backend\.startCheckout\(\)/, 'conta.checkout chama startCheckout');
+});
+
 // N2 (revisão, passo 8): o webhook do Mercado Pago escreve status `trialing`
 // com current_period_end no fim do trial quando a primeira cobrança está
 // adiada (start_date) — e o aviso de fim de teste já existente passa a

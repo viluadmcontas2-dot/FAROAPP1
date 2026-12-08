@@ -41,9 +41,36 @@ export default {
 
     // Já tem preapproval vivo: autorizado = já assinou; pendente = devolve o
     // init_point relido (não cria outra — armadilha da assinatura duplicada).
+    // Exceção: pagamento em atraso (past_due/unpaid) — o preapproval está
+    // autorizado, mas a cobrança falha; o botão "Atualizar pagamento" do app
+    // manda para cá. Cancela o preapproval antigo ANTES de criar outro, para
+    // não duplicar a assinatura; se o cancelamento falhar, aborta (falha
+    // fechada). Sem isso, o checkout devolveria 409 e o botão não faria nada.
     if (hasMpLivePreapproval(existing)) {
       if (String(existing?.mp_status || '').toLowerCase() === 'authorized') {
-        return json({ error: 'Você já tem uma assinatura ativa.' }, 409);
+        if (existing?.status === 'past_due' || existing?.status === 'unpaid') {
+          try {
+            const cancel = await fetch(`${MP_API_BASE}/preapproval/${encodeURIComponent(String(existing?.mp_preapproval_id))}`, {
+              method: 'PUT',
+              headers: { Authorization: `Bearer ${mpAccessToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: 'cancelled' }),
+              signal: AbortSignal.timeout(MP_TIMEOUT_MS)
+            });
+            if (cancel.status === 404) {
+              // Já não existe no Mercado Pago: segue para o novo checkout.
+            } else {
+              if (!cancel.ok) return json({ error: 'O provedor de pagamento não respondeu como esperado. Tente de novo em instantes.' }, 502);
+              const cancelled = await cancel.json().catch(() => null);
+              if (!['canceled', 'cancelled'].includes(String(cancelled?.status || ''))) {
+                return json({ error: 'O cancelamento não foi confirmado. Tente de novo.' }, 502);
+              }
+            }
+          } catch {
+            return json({ error: 'O provedor de pagamento não respondeu como esperado. Tente de novo em instantes.' }, 502);
+          }
+        } else {
+          return json({ error: 'Você já tem uma assinatura ativa.' }, 409);
+        }
       }
       try {
         const reread = await fetch(`${MP_API_BASE}/preapproval/${encodeURIComponent(String(existing?.mp_preapproval_id))}`, {
