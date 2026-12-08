@@ -17,9 +17,9 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 0 | Conferir a base (f8b7998) | concluído | — | base verificada em 07/12/2026 |
 | 1 | Linha de base dos testes | concluído | 9f13894 | `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md` |
 | 2 | PR #41 (cherry-pick 51d1b97) | concluído | 9410ca4 | sem regressão (338/229/10/99); o PR #41 em si só fecha com o OK do dono |
-| 3 | Ledger do SDD | concluído | (este commit) | este arquivo |
+| 3 | Ledger do SDD | concluído | 3082602 | este arquivo |
 | 4 | Tarefa 1 — banco | concluído | 6fcde5a | migration `20261207000100_faro_mercado_pago.sql` + `tests/sql/mercado-pago.test.sql` (SQL não rodado localmente; validação no banco real é o passo 9) |
-| 5 | Tarefa 2 — funções do servidor | concluído | (este commit) | `mercadopago-webhook-faro` criada; `criar-checkout-faro` e `excluir-conta-faro` reescritas para o Mercado Pago; `tests/mercado-pago-funcoes.test.mjs` |
+| 5 | Tarefa 2 — funções do servidor | concluído | 3082602 | `mercadopago-webhook-faro` criada; `criar-checkout-faro` e `excluir-conta-faro` reescritas para o Mercado Pago; `tests/mercado-pago-funcoes.test.mjs` |
 | 6 | Tarefa 3 — app | pendente | — | depende: localizar o redesign do Cláudio ou confirmar que a branch do app já o contém; atualizar a lista de hosts de checkout no app (`src/data/backend.js`) para aceitar o Mercado Pago, senão o `init_point` é recusado no cliente |
 | 7 | Tarefa 4 — textos legais | pendente | — | dono responde as 12 perguntas legais e aprova os textos (com advogado) |
 | 8 | Revisão completa da branch | pendente | — | — |
@@ -41,7 +41,7 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 - Nada apaga ou altera coluna existente. `npm run check` após a
   tarefa: 338/229/10/99 — igual à referência.
 
-## Tarefa 2 — funções do servidor (concluída, este commit)
+## Tarefa 2 — funções do servidor (concluída, 3082602)
 
 - Criada `supabase/functions/mercadopago-webhook-faro/index.ts`:
   valida x-signature (HMAC-SHA256 com MP_WEBHOOK_SECRET, manifesto
