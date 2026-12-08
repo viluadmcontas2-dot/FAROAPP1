@@ -20,7 +20,7 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 3 | Ledger do SDD | concluído | 3082602 | este arquivo |
 | 4 | Tarefa 1 — banco | concluído | 6fcde5a | migration `20261207000100_faro_mercado_pago.sql` + `tests/sql/mercado-pago.test.sql` (SQL não rodado localmente; validação no banco real é o passo 9) |
 | 5 | Tarefa 2 — funções do servidor | concluído | 3082602 | `mercadopago-webhook-faro` criada; `criar-checkout-faro` e `excluir-conta-faro` reescritas para o Mercado Pago; `tests/mercado-pago-funcoes.test.mjs` |
-| 6 | Tarefa 3 — app | pendente | — | depende: localizar o redesign do Cláudio ou confirmar que a branch do app já o contém; atualizar a lista de hosts de checkout no app (`src/data/backend.js`) para aceitar o Mercado Pago, senão o `init_point` é recusado no cliente |
+| 6 | Tarefa 3 — app | concluído | d345834 | redesign do Cláudio NÃO localizado (ver seção); allowlist de checkout aceita o Mercado Pago; app lê mp_status (pending/authorized); `npm run check` 357/248/10/99 |
 | 7 | Tarefa 4 — textos legais | pendente | — | dono responde as 12 perguntas legais e aprova os textos (com advogado) |
 | 8 | Revisão completa da branch | pendente | — | — |
 | 9 | Validar a migração no banco real | pendente | — | transação revertida + `apply_migration`; precisa de rota Supabase provada |
@@ -85,6 +85,46 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
   354/244/11/99 pela flutuação conhecida do
   app-template-compiler:92, a mesma registrada após o PR #41).
   16 testes novos, todos passando; as 10 falhas são as da base.
+
+## Tarefa 3 — app (concluída, d345834)
+
+- Redesign do Cláudio: NÃO localizado (busca em 07/12/2026: nenhum
+  arquivo `*redesign*` no repo, nenhuma menção a "redesign"/"Cláudio"
+  em `.md` ou commit de nenhuma branch, e
+  `origin/claude/faro-2-0-beta-pago` está parada em f8b7998, igual à
+  base). O app desta tarefa é o da branch atual, sem telas novas.
+- `src/data/backend.js`: `safeStripeUrl` → `safeCheckoutUrl`;
+  CHECKOUT_HOSTS aceita os hosts de checkout do Mercado Pago
+  (`www.mercadopago.com.br`, `mercadopago.com.br`,
+  `www.mercadopago.com`, `mercadopago.com`) + `checkout.stripe.com`
+  legado; lista fechada (só https, sem credencial/porta, host exato).
+  `criar-checkout-faro` já devolvia `{ url: init_point }`, então o
+  `startCheckout` existente abre o init_point sem outra mudança.
+  `fetchSubscription` lê `mp_preapproval_id`/`mp_status`, aceita
+  `pending`/`authorized` e devolve `mpStatus`; `hasCustomer` vale com
+  preapproval. O retorno (`?faro_cobranca=retorno`) já era tratado
+  pela landing (`verify()` relê a assinatura); só ganhou `authorized`
+  na lista de acesso.
+- `src/data/access.js`: `authorized` dá direito; `pending` bloqueia
+  com "ainda não confirmou o pagamento" e volta ao checkout sem
+  oferecer outro teste. `src/ui/vals-secondary.js`: `pending` mostra
+  "Assinatura aguardando confirmação" com "Continuar assinatura";
+  `authorized` aparece como ativa. Trial de 2 dias e tela de
+  bloqueado do PR #41 intactos.
+- Cobrança continua desligada; nada de segredo; nenhum merge, nenhuma
+  publicação, nada empurrado para `claude/faro-2-0-beta-pago` ou `main`.
+- Testes: 3 novos + cobertura da allowlist; `npm run check` após a
+  tarefa: 357 testes, 248 pass, 10 fail, 99 skipped (rodada 2:
+  357/247/11/99, 11ª falha = app-template-compiler:92, flutuação
+  conhecida). Sem regressão; as 10 falhas são as da base.
+- Pendências que esta tarefa deixa (para o passo 8 ou o dono):
+  "Gerenciar assinatura" ainda chama o portal do Stripe
+  (`abrir-portal-faro`); o equivalente do Mercado Pago
+  (cancelar/gerenciar) não foi definido. O aviso "teste acabando"
+  depende de `trialing` + `trial_end`, que o webhook do Mercado Pago
+  não escreve — o trial do Mercado Pago é o adiamento da primeira
+  cobrança por `start_date` (não provado que o Mercado Pago
+  respeita o `start_date`).
 
 ## Não provado (vale para as tarefas 1 e 2)
 

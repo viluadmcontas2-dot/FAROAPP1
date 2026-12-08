@@ -108,3 +108,58 @@ teste que passava, o passo volta.
   exato da x-signature, regra do período pago e `start_date` do
   trial — tudo marcado NÃO PROVADO no código e no ledger
   (`docs/evidence/faro-2-0/ledger-tarefas.md`).
+
+## Tarefa 3 — app (2026-12-07)
+
+- `src/data/backend.js`: `safeStripeUrl` vira `safeCheckoutUrl` e a
+  allowlist de checkout passa a aceitar os hosts do Mercado Pago
+  (`www.mercadopago.com.br`, `mercadopago.com.br`,
+  `www.mercadopago.com`, `mercadopago.com`), além do
+  `checkout.stripe.com` legado — lista fechada, só https, sem
+  credencial/porta, host exato. `fetchSubscription` passa a ler
+  `mp_preapproval_id`/`mp_status`, aceita os estados
+  `pending`/`authorized` do webhook e devolve `mpStatus`;
+  `hasCustomer` vale com preapproval.
+- `src/data/access.js`: `authorized` dá direito; `pending` bloqueia
+  com o texto "ainda não confirmou o pagamento" (volta ao checkout,
+  sem oferecer outro teste). A tela de bloqueado do PR #41 e o trial
+  de 2 dias seguem valendo: `trialing` e `canceled`/`past_due`/
+  `unpaid` não mudaram.
+- `src/ui/vals-secondary.js`: `pending` mostra "Assinatura aguardando
+  confirmação" com o botão "Continuar assinatura" (o servidor
+  reutiliza o init_point); `authorized` aparece como ativa.
+  `src/ui/landing.js`: o retorno do pagamento (`?faro_cobranca=
+  retorno`) aceita `authorized` como acesso, além de `active` e
+  `trialing`. O retorno em si já existia (`verify()` relê a
+  assinatura); nada de novo foi inventado para ele.
+- Cobrança continua desligada (`FARO_BILLING_ENABLED` off; o app
+  não cobra ninguém). O botão "Gerenciar assinatura" ainda chama o
+  portal do Stripe (`abrir-portal-faro`): o equivalente do Mercado
+  Pago não foi definido nesta tarefa — pendência registrada no
+  ledger. O aviso "teste acabando" depende de `trialing` + `trial_end`,
+  que o webhook do Mercado Pago não escreve (o trial do Mercado Pago
+  é o adiamento da primeira cobrança por `start_date`); também
+  registrado no ledger.
+- Redesign do Cláudio: NÃO localizado. Busca em 07/12/2026: nenhum
+  arquivo `*redesign*` no repo, nenhuma menção a "redesign" ou
+  "Cláudio" em nenhum `.md` ou commit de nenhuma branch
+  (`git log --all --grep=redesign -i` e `--grep=claudio -i` vazios),
+  e a branch do app `origin/claude/faro-2-0-beta-pago` está parada
+  em f8b7998 (igual à base). O app desta tarefa é o da branch atual,
+  sem telas novas inventadas.
+- Testes: 3 novos (fetchSubscription com linha do Mercado Pago;
+  cartão "aguardando confirmação" + authorized como ativa; direito e
+  texto da tela bloqueada para pending) e cobertura estendida da
+  allowlist (init_point aceito; imitações de host do Mercado Pago
+  recusadas). `tests/backend-auth.test.mjs`,
+  `tests/seguranca-edge-segredos-deps.test.mjs` (6.6) e
+  `tests/app-conta-access.test.mjs` atualizados do nome antigo
+  `safeStripeUrl` para `safeCheckoutUrl`.
+- Placar `npm run check` após a tarefa: rodada 1: 357 testes, 248
+  pass, 10 fail, 99 skipped; rodada 2: 357 testes, 247 pass, 11 fail,
+  99 skipped — a 11ª falha foi o app-template-compiler:92, a mesma
+  flutuação já registrada. Referência antes da tarefa: 354/245/10/99
+  — 3 testes novos, todos passando, sem regressão. As 10 falhas são
+  as da base (graphify-gate 1, graphify-global 3,
+  seguranca-edge-segredos-deps 7.4, seguranca-sw-estado 3.2,
+  seguranca-xss-csp 4).
