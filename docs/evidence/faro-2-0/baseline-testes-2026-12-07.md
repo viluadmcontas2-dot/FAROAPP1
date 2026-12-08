@@ -223,3 +223,27 @@ seção "Correção dos achados da revisão").
 - Placar `npm run check` após a tarefa: 370 testes, 261 pass,
   10 fail, 99 skipped — igual à referência após o passo 8b, sem
   regressão.
+
+## Simplificação dos textos + inadimplente (08/12/2026)
+
+- Decisão do dono: MANTER a regra dos 7 dias de reembolso e NÃO
+  sofisticar — só o básico para publicar. DPO removido dos textos;
+  suporte só pelo WhatsApp (71) 93300-8720; sem região/backups/prazos
+  de guarda na Política de Privacidade; sem prazo fixo de tolerância
+  (só que o Mercado Pago retenta sozinho e o acesso continua enquanto
+  a assinatura estiver ativa).
+- Arquivos: `docs/legal/termos-de-uso.md`,
+  `politica-de-privacidade.md`, `suporte-e-contato.md`,
+  `aviso-fim-do-teste.md` e `LEIA-ME.md` simplificados. Textos seguem
+  RASCUNHO: advogado precisa revisar antes da primeira cobrança.
+- Inadimplente: `src/ui/vals-secondary.js` (`past_due`/`unpaid`) com
+  `isMp ? 'checkout' : 'portal'`; `supabase/functions/criar-checkout-faro/index.ts`
+  cancela o preapproval antigo (PUT, `cancelled`) antes de criar
+  outro quando o status é `past_due`/`unpaid`; autorizado em dia
+  continua 409. Testes novos em `tests/app-conta-access.test.mjs` e
+  `tests/mercado-pago-funcoes.test.mjs`.
+- Placar `npm run check` após a simplificação: 372 testes, 263 pass,
+  10 fail, 99 skipped. Referência antes: 370/261/10/99 — 2 testes
+  novos, todos passando, sem regressão. As 10 falhas são as da base
+  (graphify-gate 1, graphify-global 3, seguranca-edge-segredos-deps
+  7.4, seguranca-sw-estado 3.2, seguranca-xss-csp 4).

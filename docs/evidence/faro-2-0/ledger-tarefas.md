@@ -21,9 +21,10 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 4 | Tarefa 1 — banco | concluído | 6fcde5a | migration `20261207000100_faro_mercado_pago.sql` + `tests/sql/mercado-pago.test.sql` (SQL não rodado localmente; validação no banco real é o passo 9) |
 | 5 | Tarefa 2 — funções do servidor | concluído | 3082602 | `mercadopago-webhook-faro` criada; `criar-checkout-faro` e `excluir-conta-faro` reescritas para o Mercado Pago; `tests/mercado-pago-funcoes.test.mjs` |
 | 6 | Tarefa 3 — app | concluído | d345834 | redesign do Cláudio NÃO localizado (ver seção); allowlist de checkout aceita o Mercado Pago; app lê mp_status (pending/authorized); `npm run check` 357/248/10/99 |
-| 7 | Tarefa 4 — textos legais | concluído | b8a0ca0 | textos atualizados para o Mercado Pago; ficam [CONFIRMAR COM O DONO] e [CONFIRMAR COM O ADVOGADO] pendentes (ver seção) |
+| 7 | Tarefa 4 — textos legais | concluído | b8a0ca0 | textos atualizados para o Mercado Pago; simplificados em 08/12/2026 por decisão do dono (ver 8c) |
 | 8 | Revisão completa da branch | concluído | d4b7d17 | `docs/evidence/faro-2-0/revisao-branch-2026-12-07.md` (0 bloqueadores p/ publicar com cobrança desligada; F1 corrigir antes do teste real; F2/F3/N1 antes da abertura) |
 | 8b | Correção dos achados da revisão (F1/F2/F3/N1/N2/N6/N7/N10) | concluído | 9a7a690 | ver seção "Correção dos achados da revisão" abaixo; `npm run check` 370/261/10/99, sem regressão |
+| 8c | Simplificação dos textos legais + inadimplente (decisão do dono 08/12) | concluído | — | ver seção abaixo; `npm run check` 372/263/10/99, sem regressão |
 | 9 | Validar a migração no banco real | pendente | — | transação revertida + `apply_migration`; precisa de rota Supabase provada |
 | 10 | Publicar com a cobrança desligada | pendente | — | — |
 | 11 | Teste real de R$ 1,00 + abertura | pendente | — | só com o dono: segredos no Supabase, pagamento real com o e-mail da conta Faro, abertura (PR para `main`, Cloudflare para `main`, ligar as duas chaves) |
@@ -172,13 +173,14 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
   revisar antes da primeira cobrança. `npm run check` após a
   tarefa: 370 testes, 261 pass, 10 fail, 99 skipped — igual à
   referência após o passo 8b, sem regressão.
-- Achado fora do escopo, para o dono/fila: em
-  `src/ui/vals-secondary.js`, `past_due`/`unpaid` ainda usam a ação
+- Achado fora do escopo, RESOLVIDO em 08/12/2026 (ver seção
+  "Simplificação dos textos + inadimplente" abaixo): em
+  `src/ui/vals-secondary.js`, `past_due`/`unpaid` usavam a ação
   `portal` ("Atualizar pagamento") — para quem só tem Mercado Pago
-  isso chama `abrir-portal-faro`, que exige `stripe_customer_id`
-  (mesma causa do N1, já corrigido para "Gerenciar assinatura").
-  O fluxo de atualizar o pagamento de quem está inadimplente no
-  Mercado Pago ainda não tem caminho no app.
+  isso chamava `abrir-portal-faro`, que exige `stripe_customer_id`.
+  Agora quem tem `mpStatus` vai para um novo checkout e o
+  `criar-checkout-faro` cancela o preapproval antigo antes de criar
+  outro (autorizado em dia continua 409).
 
 ## Correção dos achados da revisão (passo 8b, 08/12/2026)
 
@@ -274,6 +276,51 @@ segredo; nenhum merge, nenhuma publicação.
   primeira cobrança, e se há linha em `faro_trials_used` após a
   autorização com trial.
 
+## Simplificação dos textos + inadimplente (08/12/2026, decisão do dono)
+
+- **Reembolso: regra dos 7 dias CONFIRMADA pelo dono** ("MantEM a
+  regra dos 7 dias"). O conflito (22/10 x "se for pago, nao tem
+  devolucao") está resolvido: valem os 7 dias, reembolso integral no
+  mesmo meio de pagamento, feito manualmente no painel do Mercado
+  Pago. Sem prazo de processamento inventado. Marca de conflito
+  removida dos textos.
+- **Sem DPO/encarregado:** toda menção removida dos textos, por
+  decisão do dono ("nada de dpo"). Pedidos sobre dados vão pelo
+  WhatsApp de suporte.
+- **Suporte só pelo WhatsApp (71) 93300-8720:** e-mail, horário e
+  prazo de resposta removidos dos textos.
+- **Sem detalhe de infra nos textos:** região do Supabase, backups
+  e prazos de guarda removidos da Política de Privacidade.
+- **Sem prazo fixo de tolerância:** os textos dizem só que o Mercado
+  Pago retenta a cobrança sozinho e o acesso continua enquanto a
+  assinatura estiver ativa.
+- Textos seguem RASCUNHO escrito por IA: um advogado precisa revisar
+  antes da primeira cobrança (regra do projeto, não sofisticação).
+- **Inadimplente:** `src/ui/vals-secondary.js` (`past_due`/`unpaid`)
+  agora usa `action: isMp ? 'checkout' : 'portal'` — quem só tem
+  Mercado Pago abre um novo checkout; Stripe continua no portal.
+  Achado na implementação: o `criar-checkout-faro` devolvia 409
+  ("Você já tem uma assinatura ativa") para preapproval autorizado,
+  e o de um inadimplente está autorizado (só a cobrança falhou) — o
+  botão não faria nada. Por isso o checkout agora, quando o status
+  Faro é `past_due`/`unpaid`, cancela o preapproval antigo via PUT
+  `/preapproval/{id}` (`cancelled`) ANTES de criar outro; se o
+  cancelamento falhar, aborta com 502 (falha fechada); 404 no
+  cancelamento significa que já não existe e segue. Autorizado em
+  dia continua 409. O reuso de checkout salvo (`faro_reserve_checkout`)
+  não atrapalha: a sessão salva expira em ~1h e o inadimplente é de
+  dias depois; no caminho 'create' a reserva limpa a sessão antiga.
+- Testes novos: `tests/app-conta-access.test.mjs` (inadimplente MP
+  vai para checkout, Stripe para o portal) e
+  `tests/mercado-pago-funcoes.test.mjs` (checkout cancela o antigo
+  antes de criar o novo; 409 só fora do atraso).
+- Placar `npm run check` após a simplificação: 372 testes, 263
+  pass, 10 fail, 99 skipped. Referência antes: 370/261/10/99 — 2
+  testes novos, todos passando, sem regressão. As 10 falhas são as
+  da base (graphify-gate 1, graphify-global 3,
+  seguranca-edge-segredos-deps 7.4, seguranca-sw-estado 3.2,
+  seguranca-xss-csp 4).
+
 ## Não provado (vale para as tarefas 1 e 2)
 
 - Chamada real à API do Mercado Pago, primeiro pagamento e webhook
@@ -297,8 +344,10 @@ segredo; nenhum merge, nenhuma publicação.
   pagamento o checkout oferece.
 - Se o Mercado Pago aceita o dono pagar a própria assinatura com a
   mesma conta que recebe.
-- Tolerância de 3 dias no período pago: depende da resposta
-  jurídica do dono.
+- Tolerância no período pago: os textos simplificados (08/12/2026,
+  decisão do dono) não fixam prazo — dizem só que o Mercado Pago
+  retenta sozinho e o acesso continua enquanto a assinatura estiver
+  ativa. A proposta antiga de 3 dias foi retirada dos textos.
 
 ## Riscos R1–R8
 
