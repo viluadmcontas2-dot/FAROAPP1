@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBackend, BackendError, safeStripeUrl } from '../src/data/backend.js';
+import { createBackend, BackendError, safeCheckoutUrl } from '../src/data/backend.js';
 import { readConfig } from '../src/data/config.js';
 import { makeServer, makeFakeCreateClient, memStorage, GOOD } from './backend-helpers.mjs';
 
@@ -80,30 +80,34 @@ test('assinatura: lê status; status desconhecido vira inactive', async () => {
   const { backend, server } = make();
   await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
   server.subs.set('ua', { status: 'active', stripe_customer_id: 'cus_1', current_period_end: '2026-12-01', cancel_at_period_end: true });
-  assert.deepEqual(await backend.fetchSubscription(), { status: 'active', hasCustomer: true, currentPeriodEnd: '2026-12-01', trialEnd: null, cancelAtPeriodEnd: true, billingEnabled: true });
+  assert.deepEqual(await backend.fetchSubscription(), { status: 'active', hasCustomer: true, mpStatus: null, currentPeriodEnd: '2026-12-01', trialEnd: null, cancelAtPeriodEnd: true, billingEnabled: true });
   server.subs.set('ua', { status: 'hacked' });
   assert.equal((await backend.fetchSubscription()).status, 'inactive');
 });
 
-test('checkout: só redireciona para https do Stripe; URL maliciosa é recusada', async () => {
+test('checkout: só redireciona para https de checkout conhecido (Stripe ou Mercado Pago); URL maliciosa é recusada', async () => {
   const { backend, server, redirects } = make();
   await rejectsCode(backend.startCheckout(), 'not_signed_in');
   await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
   server.invoke['criar-checkout-faro'] = { url: 'https://checkout.stripe.com/c/pay/cs_1' };
   await backend.startCheckout();
   assert.deepEqual(redirects, ['https://checkout.stripe.com/c/pay/cs_1']);
-  for (const bad of ['https://checkout.stripe.com.evil.com/x', 'http://checkout.stripe.com/x', 'javascript:alert(1)', 'https://evil.com/', 'https://user:p@checkout.stripe.com/x', 'https://checkout.stripe.com:444/x', '//checkout.stripe.com']) {
+  // init_point do Mercado Pago (ADR 0011): host exato da lista, com query.
+  server.invoke['criar-checkout-faro'] = { url: 'https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=abc' };
+  await backend.startCheckout();
+  assert.deepEqual(redirects, ['https://checkout.stripe.com/c/pay/cs_1', 'https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=abc']);
+  for (const bad of ['https://checkout.stripe.com.evil.com/x', 'http://checkout.stripe.com/x', 'javascript:alert(1)', 'https://evil.com/', 'https://user:p@checkout.stripe.com/x', 'https://checkout.stripe.com:444/x', '//checkout.stripe.com', 'https://www.mercadopago.com.br.evil.com/x', 'http://www.mercadopago.com.br/x', 'https://mercadopago.com@evil.com/x', 'https://www.mercadopago.com.br:444/x']) {
     server.invoke['criar-checkout-faro'] = { url: bad };
     await rejectsCode(backend.startCheckout(), 'billing_bad_url');
   }
-  assert.equal(redirects.length, 1);
+  assert.equal(redirects.length, 2);
   server.invoke['abrir-portal-faro'] = { url: 'https://checkout.stripe.com/x' }; // host errado para portal
   await rejectsCode(backend.openPortal(), 'billing_bad_url');
   server.invoke['abrir-portal-faro'] = new Error('boom interno SECRET');
   await assert.rejects(backend.openPortal(), e => e.code === 'billing_failed' && !/SECRET|boom/.test(e.message));
   server.invoke['abrir-portal-faro'] = { url: 'https://billing.stripe.com/p/session/x' };
-  await backend.openPortal(); assert.equal(redirects.length, 2);
-  assert.equal(safeStripeUrl(undefined, ['x']), null);
+  await backend.openPortal(); assert.equal(redirects.length, 3);
+  assert.equal(safeCheckoutUrl(undefined, ['x']), null);
 });
 
 test('push: só com pushEnabled e usuário; grava aparelho do usuário', async () => {
@@ -116,6 +120,18 @@ test('push: só com pushEnabled e usuário; grava aparelho do usuário', async (
   await backend.registerPushDevice({ subscription: { endpoint: 'e' }, city: 'Recife' });
   assert.equal(server.devices[0].user_id, 'ua'); assert.equal(server.devices[0].device_id, 'dev-1');
   await rejectsCode(backend.registerPushDevice({ platform: 'tv' }), 'push_failed');
+});
+
+test('assinatura: Mercado Pago (pending/authorized) lê mp_status e preapproval', async () => {
+  const { backend, server } = make();
+  await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
+  server.subs.set('ua', { status: 'pending', mp_preapproval_id: 'pre_1', mp_status: 'pending', current_period_end: null, cancel_at_period_end: false });
+  assert.deepEqual(await backend.fetchSubscription(), { status: 'pending', hasCustomer: true, mpStatus: 'pending', currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: true });
+  server.subs.set('ua', { status: 'authorized', mp_preapproval_id: 'pre_1', mp_status: 'AUTHORIZED', current_period_end: '2027-01-01', cancel_at_period_end: false });
+  const sub = await backend.fetchSubscription();
+  assert.equal(sub.status, 'authorized');
+  assert.equal(sub.mpStatus, 'authorized');
+  assert.equal(sub.hasCustomer, true);
 });
 
 test('assinatura: devolve fim do teste após ativação e null quando ausente', async () => {

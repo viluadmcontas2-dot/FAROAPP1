@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { decideAccess, ACCESS, hasEntitlement, isBlocked } from '../src/data/access.js';
-import { createBackend, safeStripeUrl, validEmail, normalizeEmail } from '../src/data/backend.js';
+import { createBackend, safeCheckoutUrl, validEmail, normalizeEmail } from '../src/data/backend.js';
 import { checkoutTrialParams, hasBlockingSubscription, normalizedStatus } from '../supabase/functions/_shared/faro-billing.js';
 import { makeServer, makeFakeCreateClient, memStorage, GOOD } from './backend-helpers.mjs';
 
@@ -133,7 +133,7 @@ test('6.5 checkout: exige JWT de usuario, ignora o corpo do cliente (user_id, pa
   assert.match(checkout, /Deno\.env\.get\('FARO_BILLING_ENABLED'\) === 'true'/, 'interruptor de cobranca fail-closed');
 });
 
-test('6.6 checkout/portal: nao ha open redirect (URL de retorno e de checkout nao saem do cliente) e o cliente so aceita hosts Stripe exatos', () => {
+test('6.6 checkout/portal: nao ha open redirect (URL de retorno e de checkout nao saem do cliente) e o cliente so aceita hosts de checkout conhecidos (Stripe ou Mercado Pago)', () => {
   for (const [name, src] of [['checkout', checkout], ['portal', portal]]) {
     assert.doesNotMatch(src, /Location|redirect\(|Response\.redirect/i, `${name}: redireciona com dado do cliente`);
     assert.doesNotMatch(src, /req\.(url|headers\.get\('(origin|referer|host)'\))/i, `${name}: usa Origin/Referer/Host do pedido para montar URL`);
@@ -143,13 +143,16 @@ test('6.6 checkout/portal: nao ha open redirect (URL de retorno e de checkout na
   assert.doesNotMatch(portal, /req\.(json|text)\(/);
   // lado do app: so https, sem credencial/porta, host exato
   const good = 'https://checkout.stripe.com/c/pay/cs_test_1#x';
-  assert.ok(safeStripeUrl(good, ['checkout.stripe.com']));
-  for (const bad of ['http://checkout.stripe.com/x', 'https://checkout.stripe.com.evil.com/x', 'https://evil.com/checkout.stripe.com', 'https://user:pw@checkout.stripe.com/x', 'https://checkout.stripe.com:444/x', 'javascript:alert(1)', 'data:text/html,x', '//checkout.stripe.com/x', 'https://CHECKOUT.STRIPE.COM.evil.io', 'https://checkout.stripe.com@evil.com/x', 'https://evil.com\\@checkout.stripe.com', '', null, undefined, {}, ['https://checkout.stripe.com/x'].toString() + '\n@evil'])
+  assert.ok(safeCheckoutUrl(good, ['checkout.stripe.com']));
+  // init_point do Mercado Pago: host exato da lista de checkout.
+  assert.ok(safeCheckoutUrl('https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=x', ['www.mercadopago.com.br']));
+  assert.ok(safeCheckoutUrl('https://mercadopago.com/subscriptions/checkout?preapproval_id=x', ['mercadopago.com']));
+  for (const bad of ['http://checkout.stripe.com/x', 'https://checkout.stripe.com.evil.com/x', 'https://evil.com/checkout.stripe.com', 'https://user:pw@checkout.stripe.com/x', 'https://checkout.stripe.com:444/x', 'javascript:alert(1)', 'data:text/html,x', '//checkout.stripe.com/x', 'https://CHECKOUT.STRIPE.COM.evil.io', 'https://checkout.stripe.com@evil.com/x', 'https://evil.com\\@checkout.stripe.com', '', null, undefined, {}, ['https://checkout.stripe.com/x'].toString() + '\n@evil', 'http://www.mercadopago.com.br/x', 'https://www.mercadopago.com.br.evil.com/x', 'https://mercadopago.com@evil.com/x', 'https://www.mercadopago.com.br:444/x'])
   {
-      const r = safeStripeUrl(bad, ['checkout.stripe.com']);
+      const r = safeCheckoutUrl(bad, ['checkout.stripe.com']);
       assert.ok(r === null || (new URL(r).protocol === 'https:' && new URL(r).hostname === 'checkout.stripe.com' && !new URL(r).username && !new URL(r).port), `URL aceita indevidamente: ${bad}`);
     }
-  assert.equal(safeStripeUrl('https://billing.stripe.com/p/session/x', ['checkout.stripe.com']), null, 'portal nao pode abrir como checkout');
+  assert.equal(safeCheckoutUrl('https://billing.stripe.com/p/session/x', ['checkout.stripe.com']), null, 'portal nao pode abrir como checkout');
 });
 
 test('6.7 CORS/cabecalhos das Edge Functions: nenhuma define Access-Control-Allow-Origin "*" com credenciais; erros sem stack/segredo', () => {

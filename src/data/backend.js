@@ -1,9 +1,12 @@
-// Backend FARO (Supabase): sessão, assinatura (Stripe via Edge Functions) e aparelhos de push.
+// Backend FARO (Supabase): sessão, assinatura (Mercado Pago via Edge Functions; portal legado do Stripe) e aparelhos de push.
 // ESM puro e sem rede própria: tudo entra por injeção (`createClient`, `storage`, `now`, `redirect`).
 import { readConfig } from './config.js';
 
 const DEVICE_KEY = 'faro-device-id-v2';
-const CHECKOUT_HOSTS = ['checkout.stripe.com'];
+// Hosts de checkout conhecidos: Stripe (legado) e Mercado Pago (ADR 0011).
+// O init_point do Mercado Pago chega em www.mercadopago.com.br (ou .com, com
+// ou sem www). Lista fechada: nada fora dela abre (sem URL arbitrária).
+const CHECKOUT_HOSTS = ['checkout.stripe.com', 'www.mercadopago.com.br', 'mercadopago.com.br', 'www.mercadopago.com', 'mercadopago.com'];
 const PORTAL_HOSTS = ['billing.stripe.com'];
 
 export class BackendError extends Error {
@@ -61,8 +64,9 @@ const mapAuthError = (e, fallback) => {
 export const normalizeEmail = raw => String(raw || '').trim().toLowerCase();
 export const validEmail = email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 
-// Só aceita https, sem usuário/senha/porta, em host exato do Stripe.
-export const safeStripeUrl = (value, hosts) => {
+// Só aceita https, sem usuário/senha/porta, em host exato da lista de checkout
+// (Stripe ou Mercado Pago). Nada fora da lista abre: sem URL arbitrária.
+export const safeCheckoutUrl = (value, hosts) => {
   try {
     const u = new URL(String(value));
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
@@ -74,7 +78,10 @@ export const safeStripeUrl = (value, hosts) => {
 
 const userView = u => (u ? { id: String(u.id), email: u.email ? String(u.email) : '' } : null);
 
-export const SUBSCRIPTION_STATUSES = ['inactive', 'trialing', 'active', 'past_due', 'unpaid', 'paused', 'canceled'];
+// 'pending' e 'authorized' são os estados do Mercado Pago que o webhook grava
+// na coluna status (ADR 0011): pending = preapproval criado, ainda não
+// autorizado; authorized = autorizado no Mercado Pago (assinatura viva).
+export const SUBSCRIPTION_STATUSES = ['inactive', 'trialing', 'active', 'past_due', 'unpaid', 'paused', 'canceled', 'pending', 'authorized'];
 
 export const createBackend = ({
   config: rawConfig,
@@ -217,17 +224,18 @@ export const createBackend = ({
   };
 
   const fetchSubscription = async () => {
-    const empty = { status: 'inactive', hasCustomer: false, currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: config.billingEnabled };
+    const empty = { status: 'inactive', hasCustomer: false, mpStatus: null, currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: config.billingEnabled };
     if (!config.billingEnabled || !user) return empty;
     try {
       const { data, error } = await getClient().from('faro_subscriptions')
-        .select('status,stripe_customer_id,current_period_end,cancel_at_period_end,trial_end')
+        .select('status,stripe_customer_id,mp_preapproval_id,mp_status,current_period_end,cancel_at_period_end,trial_end')
         .eq('user_id', user.id).maybeSingle();
       if (error) throw error;
       if (!data) return empty;
       return {
         status: SUBSCRIPTION_STATUSES.includes(data.status) ? data.status : 'inactive',
-        hasCustomer: Boolean(data.stripe_customer_id),
+        hasCustomer: Boolean(data.stripe_customer_id || data.mp_preapproval_id),
+        mpStatus: typeof data.mp_status === 'string' ? data.mp_status.toLowerCase() : null,
         currentPeriodEnd: data.current_period_end || null,
         trialEnd: data.trial_end || null,
         cancelAtPeriodEnd: Boolean(data.cancel_at_period_end),
@@ -248,7 +256,7 @@ export const createBackend = ({
       if (isNetworkError(e)) throw fail('offline');
       throw fail('billing_failed');
     }
-    const url = safeStripeUrl(data?.url, hosts);
+    const url = safeCheckoutUrl(data?.url, hosts);
     if (!url) throw fail(data?.url ? 'billing_bad_url' : 'billing_failed');
     redirect(url);
     return { url };

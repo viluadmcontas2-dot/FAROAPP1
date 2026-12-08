@@ -5,13 +5,15 @@ export const ACCESS = Object.freeze({ LIBERADO: 'liberado', ENTRAR: 'precisa_ent
 export const TRIAL_WARN_DAYS = 3;
 const DAY_MS = 86400000;
 
-// direito = assinatura ativa ou em teste, com período ainda válido (sem data = vale)
+// direito = assinatura ativa, autorizada no Mercado Pago ou em teste, com
+// período ainda válido (sem data = vale). 'pending' (preapproval criado, ainda
+// não autorizado) NÃO dá direito.
 export const periodValid = (sub, now) => {
   if (!sub || !sub.currentPeriodEnd) return true;
   const end = Date.parse(sub.currentPeriodEnd);
   return Number.isNaN(end) ? false : end > now;
 };
-export const hasEntitlement = (sub, now = Date.now()) => !!sub && (sub.status === 'active' || sub.status === 'trialing') && periodValid(sub, now);
+export const hasEntitlement = (sub, now = Date.now()) => !!sub && (sub.status === 'active' || sub.status === 'trialing' || sub.status === 'authorized') && periodValid(sub, now);
 
 // dias que faltam (arredonda para cima; nunca negativo); null se não há data
 export const daysLeft = (sub, now = Date.now()) => {
@@ -38,6 +40,7 @@ export function blockedIntro(decision) {
   const salvos = 'Seus dados continuam salvos neste aparelho.';
   if (decision.state === ACCESS.ENTRAR) return 'Entre ou crie sua conta para usar o Faro. Seus dados ficam salvos neste aparelho.';
   if (decision.reason === 'sem_assinatura' || decision.reason === 'assinatura_inactive') return `Comece o teste grátis para usar o Faro. ${salvos}`;
+  if (decision.reason === 'assinatura_pending') return `Você começou a assinatura, mas ainda não confirmou o pagamento. Toque para continuar. ${salvos}`;
   if (decision.reason === 'assinatura_past_due' || decision.reason === 'assinatura_unpaid') return `Atualize o pagamento para voltar a usar o Faro. ${salvos}`;
   return `Assine para voltar a usar o Faro. ${salvos}`;
 }

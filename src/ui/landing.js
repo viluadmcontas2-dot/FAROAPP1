@@ -6,7 +6,9 @@ import { InstallGate } from './install-gate.js';
 import { AuthForm } from './landing-auth.js';
 
 const h = React.createElement;
-const ACCESS = ['active', 'trialing'];
+// 'authorized' é o estado cru do Mercado Pago; o webhook grava 'active', mas a
+// coluna aceita o valor cru — acesso vale do mesmo jeito.
+const ACCESS = ['active', 'trialing', 'authorized'];
 const sleep = (ms, set) => new Promise(ok => { set(setTimeout(ok, ms)); });
 
 export class Landing extends React.Component {

@@ -26,7 +26,8 @@ test('cobrança ligada: sem sessão manda entrar', () => {
 
 test('cobrança ligada: sem direito manda assinar (inativa, vencida, em atraso, cancelada)', () => {
   const casos = [null, { status: 'inactive' }, { status: 'canceled', currentPeriodEnd: inDays(10) }, { status: 'past_due', currentPeriodEnd: inDays(10) }, { status: 'unpaid' },
-    { status: 'active', currentPeriodEnd: inDays(-1) }, { status: 'trialing', currentPeriodEnd: inDays(-2) }, { status: 'active', currentPeriodEnd: 'lixo' }];
+    { status: 'active', currentPeriodEnd: inDays(-1) }, { status: 'trialing', currentPeriodEnd: inDays(-2) }, { status: 'active', currentPeriodEnd: 'lixo' },
+    { status: 'pending', currentPeriodEnd: inDays(10) }, { status: 'paused', currentPeriodEnd: inDays(10) }]; // Mercado Pago: pending = preapproval criado, ainda não autorizado; paused = pausado
   for (const subscription of casos) {
     const d = decideAccess({ billingEnabled: true, user, subscription, now: NOW });
     assert.equal(d.state, 'precisa_assinar', JSON.stringify(subscription));
@@ -40,6 +41,8 @@ test('cobrança ligada: assinatura ativa ou em teste libera', () => {
   const t = decideAccess({ billingEnabled: true, user, subscription: { status: 'trialing', currentPeriodEnd: inDays(6) }, now: NOW });
   assert.equal(t.state, 'liberado');
   assert.equal(t.daysLeft, 6);
+  // Mercado Pago: authorized (assinatura viva no Mercado Pago) libera.
+  assert.equal(decideAccess({ billingEnabled: true, user, subscription: { status: 'authorized', currentPeriodEnd: inDays(20) }, now: NOW }).state, 'liberado');
 });
 
 test('teste acabando: libera, mas avisa quando faltam poucos dias', () => {
@@ -62,6 +65,9 @@ test('texto da tela bloqueada: quem nunca assinou começa o teste; quem já teve
     assert.doesNotMatch(t, /teste grátis/, `${JSON.stringify(sub)}: o teste já foi usado`);
   }
   for (const status of ['past_due', 'unpaid']) assert.match(blockedIntro(d({ status })), /Atualize o pagamento para voltar a usar o Faro/, status);
+  // Mercado Pago: pending = começou o checkout e ainda não confirmou o pagamento; volta ao checkout, sem oferecer outro teste.
+  assert.match(blockedIntro(d({ status: 'pending' })), /ainda não confirmou o pagamento/);
+  assert.doesNotMatch(blockedIntro(d({ status: 'pending' })), /teste grátis/, 'pending: checkout já iniciado, não oferece outro teste');
   assert.match(blockedIntro(decideAccess({ billingEnabled: true, user: null, now: NOW })), /Entre ou crie sua conta para usar o Faro/);
   for (const sub of [null, { status: 'canceled' }, { status: 'past_due' }]) assert.match(blockedIntro(d(sub)), /Seus dados continuam salvos neste aparelho/);
 });
@@ -73,8 +79,24 @@ test('tela de assinatura cancelada avisa que o 2º checkout cobra já e que o te
   assert.match(linha, /label: 'Assinar de novo'/, 'o e2e procura este botão');
 });
 
+test('tela de assinatura aguardando confirmação: pending do Mercado Pago volta ao checkout', () => {
+  const linha = readFileSync(new URL('../src/ui/vals-secondary.js', import.meta.url), 'utf8').split('\n').find(l => l.includes("case 'pending'"));
+  assert.ok(linha, 'caso pending existe');
+  assert.match(linha, /Assinatura aguardando confirmação/);
+  assert.match(linha, /Mercado Pago/);
+  assert.match(linha, /label: 'Continuar assinatura'/, 'o botão volta ao checkout (reuso do init_point)');
+});
+
+test('assinatura autorizada no Mercado Pago aparece como ativa', () => {
+  const src = readFileSync(new URL('../src/ui/vals-secondary.js', import.meta.url), 'utf8');
+  assert.match(src, /case 'active': case 'authorized':/, 'authorized cai no mesmo cartão de assinatura ativa');
+});
+
 test('auxiliares: direito e dias restantes', () => {
   assert.equal(hasEntitlement({ status: 'active' }, NOW), true);
+  assert.equal(hasEntitlement({ status: 'authorized' }, NOW), true, 'Mercado Pago: authorized dá direito');
+  assert.equal(hasEntitlement({ status: 'pending' }, NOW), false, 'Mercado Pago: pending não dá direito');
+  assert.equal(hasEntitlement({ status: 'paused' }, NOW), false);
   assert.equal(hasEntitlement({ status: 'past_due' }, NOW), false);
   assert.equal(hasEntitlement(null, NOW), false);
   assert.equal(daysLeft({ currentPeriodEnd: inDays(0.2) }, NOW), 1);

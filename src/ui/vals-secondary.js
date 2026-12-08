@@ -130,7 +130,8 @@ const SUB_VIEW = (sub, now) => {
   if (sub.error) return { title: 'Não deu para conferir sua assinatura', sub: 'Conecte-se à internet e tente de novo.', action: 'retry', label: 'Tentar de novo' };
   switch (sub.status) {
     case 'trialing': { const d = daysLeft(sub, now); return { title: 'Teste grátis', sub: d === null ? 'Seu teste grátis está ativo.' : d === 0 ? 'Seu teste termina hoje.' : `Faltam ${plural(d, 'dia', 'dias')} do teste grátis.`, action: 'portal', label: 'Gerenciar assinatura' }; }
-    case 'active': return { title: 'Assinatura ativa', sub: end ? (sub.cancelAtPeriodEnd ? `Termina em ${end}.` : `Renova em ${end}.`) : 'Tudo certo com a sua assinatura.', action: 'portal', label: 'Gerenciar assinatura' };
+    case 'active': case 'authorized': return { title: 'Assinatura ativa', sub: end ? (sub.cancelAtPeriodEnd ? `Termina em ${end}.` : `Renova em ${end}.`) : 'Tudo certo com a sua assinatura.', action: 'portal', label: 'Gerenciar assinatura' };
+    case 'pending': return { title: 'Assinatura aguardando confirmação', sub: 'Você criou a assinatura no Mercado Pago, mas ainda não confirmou o pagamento. Toque para continuar.', action: 'checkout', label: 'Continuar assinatura' };
     case 'past_due': case 'unpaid': return { title: 'Pagamento pendente', sub: 'Atualize o pagamento para continuar usando o Faro.', action: 'portal', label: 'Atualizar pagamento' };
     case 'canceled': case 'paused': return { title: 'Assinatura cancelada', sub: `Assine de novo para voltar a usar o Faro: ${PRICE}, cobrado já no começo. O teste grátis vale uma vez por pessoa.`, action: 'checkout', label: 'Assinar de novo' };
     default: return { title: 'Sem assinatura', sub: `Teste o Faro por 2 dias, sem cartão, depois ${PRICE}. Cancele quando quiser.`, action: 'checkout', label: 'Começar 2 dias grátis' };
