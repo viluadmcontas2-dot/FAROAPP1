@@ -26,7 +26,7 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 8b | Correção dos achados da revisão (F1/F2/F3/N1/N2/N6/N7/N10) | concluído | 9a7a690 | ver seção "Correção dos achados da revisão" abaixo; `npm run check` 370/261/10/99, sem regressão |
 | 8c | Simplificação dos textos legais + inadimplente (decisão do dono 08/12) | concluído | — | ver seção abaixo; `npm run check` 372/263/10/99, sem regressão |
 | 9 | Validar a migração no banco real | pendente | — | transação revertida + `apply_migration`; precisa de rota Supabase provada |
-| 10 | Publicar com a cobrança desligada | pendente | — | — |
+| 10 | Publicar com a cobrança desligada | concluído | bd141e5 | merge fast-forward f8b7998..bd141e5 em claude/faro-2-0-beta-pago (push confirmado); npm run check 378/269/10/99; cobrança desligada (billingEnabled false) |
 | 11 | Teste real de R$ 1,00 + abertura | pendente | — | só com o dono: segredos no Supabase, pagamento real com o e-mail da conta Faro, abertura (PR para `main`, Cloudflare para `main`, ligar as duas chaves) |
 | 12 | PR da branch | pendente | — | por sessão local ou pelo dono |
 
@@ -398,3 +398,11 @@ segredo; nenhum merge, nenhuma publicação.
   a sincronização ativa. R1–R3 e R5–R8: texto perdido, não
   reconstruído — não inventar. Ver ADR 0011, seção
   "Riscos conhecidos (R1–R8)".
+
+## Passo 10 — publicar com a cobrança desligada (concluído, 08/12/2026)
+
+- Merge fast-forward de `claude/faro-mercado-pago` (bd141e5) em `claude/faro-2-0-beta-pago` (f8b7998..bd141e5, 36 arquivos, sem conflitos) e push confirmado para origin. O Cloudflare publica automaticamente dessa branch: https://faroapp1.hugovitorslipknot.workers.dev
+- `npm run check` na branch mesclada: 378 testes, 269 pass, 10 fail, 99 skipped — igual à referência, sem regressão.
+- Cobrança desligada confirmada no código mesclado: `DEFAULT_CONFIG.billingEnabled: false` e `readConfig` só liga com `=== true` (fail-closed).
+- Inclui o Pix recorrente (Opção A, bd141e5): escolha Pix/cartão no app, webhook grava o método, migration `20261208000200_faro_mp_payment_method.sql`.
+- Passo 9 (validar a migração no banco real) continua pendente: o projeto Supabase "faro-financeiro" (sa-east-1) está pausado e precisa ser retomado pelo dono antes de rodar qualquer SQL.
