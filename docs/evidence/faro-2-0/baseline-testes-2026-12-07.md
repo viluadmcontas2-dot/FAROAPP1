@@ -204,3 +204,22 @@ seção "Correção dos achados da revisão").
   conferida com `node --check` no PC (Node v24.22.3, type-stripping);
   o Deno não roda offline aqui, então as funções seguem sem execução
   local — o teste real de R$ 1,00 prova o comportamento.
+
+## Tarefa 4 — textos legais (08/12/2026, b8a0ca0)
+
+- `docs/legal/termos-de-uso.md`, `politica-de-privacidade.md`,
+  `suporte-e-contato.md`, `aviso-fim-do-teste.md` e `LEIA-ME.md`
+  atualizados para o Mercado Pago (ADR 0011); cupons removidos dos
+  textos (fora da entrega). Comentário em `src/data/backend.js`
+  corrigido ("cancela a assinatura no Stripe" → "cancela o
+  preapproval no Mercado Pago").
+- Respostas do dono (08/12) incorporadas; conflito de reembolso
+  (7 dias em 22/10 x "sem devolução se pago" em 08/12) mantido nos
+  textos com a regra dos 7 dias + marca [CONFIRMAR COM O DONO].
+  Decisões delegadas (tolerância de 3 dias, dados, avisos, links,
+  suporte) marcadas [CONFIRMAR COM O ADVOGADO] ou [CONFIRMAR COM O
+  DONO]. Textos seguem RASCUNHO: advogado precisa revisar antes da
+  primeira cobrança.
+- Placar `npm run check` após a tarefa: 370 testes, 261 pass,
+  10 fail, 99 skipped — igual à referência após o passo 8b, sem
+  regressão.

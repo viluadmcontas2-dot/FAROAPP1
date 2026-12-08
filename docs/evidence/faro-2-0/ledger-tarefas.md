@@ -21,7 +21,7 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 4 | Tarefa 1 — banco | concluído | 6fcde5a | migration `20261207000100_faro_mercado_pago.sql` + `tests/sql/mercado-pago.test.sql` (SQL não rodado localmente; validação no banco real é o passo 9) |
 | 5 | Tarefa 2 — funções do servidor | concluído | 3082602 | `mercadopago-webhook-faro` criada; `criar-checkout-faro` e `excluir-conta-faro` reescritas para o Mercado Pago; `tests/mercado-pago-funcoes.test.mjs` |
 | 6 | Tarefa 3 — app | concluído | d345834 | redesign do Cláudio NÃO localizado (ver seção); allowlist de checkout aceita o Mercado Pago; app lê mp_status (pending/authorized); `npm run check` 357/248/10/99 |
-| 7 | Tarefa 4 — textos legais | pendente | — | dono responde as 12 perguntas legais e aprova os textos (com advogado) |
+| 7 | Tarefa 4 — textos legais | concluído | b8a0ca0 | textos atualizados para o Mercado Pago; ficam [CONFIRMAR COM O DONO] e [CONFIRMAR COM O ADVOGADO] pendentes (ver seção) |
 | 8 | Revisão completa da branch | concluído | d4b7d17 | `docs/evidence/faro-2-0/revisao-branch-2026-12-07.md` (0 bloqueadores p/ publicar com cobrança desligada; F1 corrigir antes do teste real; F2/F3/N1 antes da abertura) |
 | 8b | Correção dos achados da revisão (F1/F2/F3/N1/N2/N6/N7/N10) | concluído | 9a7a690 | ver seção "Correção dos achados da revisão" abaixo; `npm run check` 370/261/10/99, sem regressão |
 | 9 | Validar a migração no banco real | pendente | — | transação revertida + `apply_migration`; precisa de rota Supabase provada |
@@ -131,6 +131,54 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
   não escreve — o trial do Mercado Pago é o adiamento da primeira
   cobrança por `start_date` (não provado que o Mercado Pago
   respeita o `start_date`).
+
+## Tarefa 4 — textos legais (concluída, b8a0ca0)
+
+- `docs/legal/termos-de-uso.md`, `politica-de-privacidade.md`,
+  `suporte-e-contato.md`, `aviso-fim-do-teste.md` e `LEIA-ME.md`
+  atualizados para o Mercado Pago (ADR 0011). Todas as referências
+  ao Stripe (portal, cliente no Stripe, teste no Stripe) foram
+  trocadas pelo equivalente do Mercado Pago: cancelamento na tela
+  Conta ("Cancelar assinatura", via `cancelar-assinatura-faro`),
+  reembolso manual no painel do Mercado Pago, exclusão cancela o
+  preapproval antes de apagar. Cupons (RATAO, PRAGAS, FARODONO)
+  removidos dos textos — fora desta entrega por ADR 0011.
+- Respostas do dono (08/12/2026) incorporadas: DPO
+  assessoriaflip@gmail.com (nome não informado); cancelamento com
+  acesso até o fim do mês pago; aviso de mudança de preço de 15
+  dias; caminho da exclusão conferido no código (Conta >
+  "Excluir minha conta" > "Excluir tudo agora?", 2 passos).
+- **Conflito de reembolso (não resolvido):** em 22/10 o dono
+  decidiu reembolso em até 7 dias após a cobrança, valor integral;
+  em 08/12 ele disse "se for pago, nao tem devolucao". Os textos
+  mantêm a regra dos 7 dias (decisão registrada + CDC art. 49)
+  marcada [CONFIRMAR COM O DONO] até ele confirmar o contrário.
+  Prazo de devolução depois do pedido: sem resposta.
+- Decisões da equipe (dono delegou), marcadas [CONFIRMAR COM O
+  ADVOGADO]: tolerância de 3 dias com acesso mantido se a cobrança
+  falhar; região atual do Supabase (confirmar no painel; preferir
+  sa-east-1); hash do teste guardado para prevenção de fraude,
+  apagado só por pedido LGPD expresso; backups diários via plano
+  pago do Supabase (dono habilita antes da abertura); avisos de fim
+  de teste dentro do app 24h antes e no último dia, sem e-mail/push.
+- Suporte (proposta da equipe, [CONFIRMAR COM O DONO]): e-mail
+  assessoriaflip@gmail.com, WhatsApp (71) 93300-8720, segunda a
+  sexta 9h às 18h, resposta em até 2 dias úteis. Publicação dos
+  textos no dia da abertura, links na tela Conta e na tela de
+  assinatura ([CONFIRMAR COM O DONO]).
+- Correção de comentário em `src/data/backend.js`: "cancela a
+  assinatura no Stripe" → "cancela o preapproval no Mercado Pago".
+- Tudo continua RASCUNHO escrito por IA: um advogado precisa
+  revisar antes da primeira cobrança. `npm run check` após a
+  tarefa: 370 testes, 261 pass, 10 fail, 99 skipped — igual à
+  referência após o passo 8b, sem regressão.
+- Achado fora do escopo, para o dono/fila: em
+  `src/ui/vals-secondary.js`, `past_due`/`unpaid` ainda usam a ação
+  `portal` ("Atualizar pagamento") — para quem só tem Mercado Pago
+  isso chama `abrir-portal-faro`, que exige `stripe_customer_id`
+  (mesma causa do N1, já corrigido para "Gerenciar assinatura").
+  O fluxo de atualizar o pagamento de quem está inadimplente no
+  Mercado Pago ainda não tem caminho no app.
 
 ## Correção dos achados da revisão (passo 8b, 08/12/2026)
 
