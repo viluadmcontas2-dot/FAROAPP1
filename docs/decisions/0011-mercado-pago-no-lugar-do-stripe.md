@@ -26,8 +26,9 @@ e o dono decidiu usar o Mercado Pago.
 
 ## Fica fora desta entrega
 
-- Cupons (RATAO, PRAGAS, FARODONO), Pix recorrente e limite de
-  chamadas na sincronização.
+- Cupons (RATAO, PRAGAS, FARODONO) e limite de chamadas na
+  sincronização. (O Pix recorrente estava aqui e entrou no escopo em
+  08/12/2026, por decisão do dono — ver o Adendo no fim deste arquivo.)
 - Reembolso é manual no painel do Mercado Pago.
 
 ## Stripe
@@ -91,3 +92,22 @@ sobre o comportamento do Mercado Pago é "não provado" (ver
 - Só o R4 é conhecido, pelas notas: o webhook pode não existir
   para assinaturas, por isso a sincronização ativa (o estado é
   sempre relido do Mercado Pago).
+
+## Adendo — Pix recorrente (08/12/2026, decisão do dono)
+
+- O Pix recorrente estava fora do escopo desta entrega ("Fica fora
+  desta entrega"). Em 08/12/2026 o dono pediu pagamento em Pix
+  recorrente e cartão de crédito, e o Pix entrou no escopo.
+- Mecanismo: Pix Automático (autorização única no app do banco do
+  pagador; débitos mensais automáticos). Não existe endpoint próprio
+  nem campo de método no POST /preapproval — o pagador escolhe Pix
+  na página do init_point; o webhook grava o `payment_method_id`
+  devolvido pelo GET /preapproval (normalizado por
+  `mapMpPaymentMethod`) em `mp_payment_method`. Ver
+  `docs/evidence/faro-2-0/pix-recorrente-desenho.md` (Opção A).
+- Pré-requisito do dono: chaves Pix cadastradas na conta do Mercado
+  Pago, senão o Pix nem aparece como opção no init_point.
+- NÃO PROVADO: que escolher Pix no init_point cria um mandato
+  recorrente (e não um Pix único); que o `start_date` adia a primeira
+  cobrança Pix; que o GET /preapproval devolve
+  `payment_method_id: "pix"`. Só o teste real prova.

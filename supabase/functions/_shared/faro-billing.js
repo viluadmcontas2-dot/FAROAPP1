@@ -70,6 +70,25 @@ export const mpPeriodEndFrom = (preapproval, nowMs = Date.now()) => {
   return new Date(nowMs + 30 * 24 * 60 * 60 * 1000).toISOString();
 };
 
+// Método de pagamento devolvido pelo GET /preapproval (campo
+// `payment_method_id` da RESPOSTA; não existe campo equivalente no corpo
+// do POST /preapproval — o pagador escolhe o meio na página do
+// init_point). "pix" → Pix Automático (débito recorrente); bandeiras de
+// cartão → "card"; "account_money" → saldo em conta; qualquer outro valor
+// conhecido → "other"; ausente → null (não apaga o método já gravado).
+// NÃO PROVADO que o GET /preapproval devolve `payment_method_id: "pix"`
+// para assinaturas Pix (o exemplo da referência mostra "master").
+export const MP_PAYMENT_METHODS = Object.freeze(['pix', 'card', 'account_money', 'other']);
+const MP_CARD_METHODS = new Set(['visa', 'master', 'mastercard', 'amex', 'americanexpress', 'elo', 'hipercard', 'hiper', 'diners', 'discover', 'jcb', 'cabal', 'maestro', 'debvisa', 'debmaster']);
+export const mapMpPaymentMethod = value => {
+  const v = String(value || '').trim().toLowerCase();
+  if (!v) return null;
+  if (v === 'pix') return 'pix';
+  if (v === 'account_money') return 'account_money';
+  if (MP_CARD_METHODS.has(v)) return 'card';
+  return 'other';
+};
+
 // Assinatura do webhook do Mercado Pago (x-signature: `ts=...;v1=...`, mais x-request-id).
 // Formato do manifesto, segundo a documentação do Mercado Pago:
 //   `id:{data.id};request-id:{x-request-id};ts:{ts};`

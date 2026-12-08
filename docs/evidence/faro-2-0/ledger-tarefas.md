@@ -321,6 +321,48 @@ segredo; nenhum merge, nenhuma publicação.
   seguranca-edge-segredos-deps 7.4, seguranca-sw-estado 3.2,
   seguranca-xss-csp 4).
 
+## Pix recorrente — Opção A (08/12/2026, decisão do dono)
+
+- Decisão do dono (08/12/2026): pagamento em Pix recorrente e cartão
+  de crédito. O Pix estava fora do escopo do ADR 0011 e entrou no
+  escopo — ver o Adendo ao ADR 0011 e
+  `docs/evidence/faro-2-0/pix-recorrente-desenho.md`.
+- Mecanismo: Pix Automático (autorização única no app do banco do
+  pagador; débitos mensais automáticos). Não existe endpoint próprio
+  nem campo de método no POST /preapproval — o pagador escolhe Pix
+  na página do init_point; o webhook grava o `payment_method_id`
+  devolvido pelo GET /preapproval (normalizado por
+  `mapMpPaymentMethod`) em `mp_payment_method`.
+- Código: migration `20261208000200_faro_mp_payment_method.sql`
+  (coluna `mp_payment_method` + índice, aditivo); `mapMpPaymentMethod`
+  em `_shared/faro-billing.js` (pix, bandeiras → card, account_money,
+  resto → other, ausente → null); webhook grava o método ao aplicar o
+  preapproval relido; `criar-checkout-faro` aceita `payment_method`
+  ("pix" | "card") só como UX — valida e NÃO envia ao Mercado Pago;
+  app: tela de assinatura oferece "Pix · débito automático" e "Cartão
+  de crédito" antes do checkout; `fetchSubscription` devolve
+  `paymentMethod`; a Conta mostra "Pagamento via Pix — débito
+  automático" ou "Pagamento com cartão"; pending com Pix explica a
+  autorização no banco.
+- Textos legais citam o Pix Automático (termos, privacidade, suporte).
+- Pré-requisito do dono (fora do código): chaves Pix cadastradas na
+  conta do Mercado Pago — sem elas, o Pix nem aparece como opção no
+  init_point. Verificar no painel do Mercado Pago antes do teste real.
+- Opção B (função de mandato, QR/copia e cola, polling, CPF) NÃO foi
+  implementada — só se o teste real mostrar que o init_point não cria
+  mandato recorrente.
+- Testes novos: `mapMpPaymentMethod` e contrato do webhook/checkout em
+  `tests/mercado-pago-funcoes.test.mjs`; escolha do método e leitura do
+  `paymentMethod` em `tests/backend-auth.test.mjs`; escolha na tela e
+  exibição do método em `tests/app-conta-access.test.mjs`; asserção da
+  coluna em `tests/sql/mercado-pago.test.sql` (não executada localmente
+  — validação no banco real, passo 9).
+- Placar `npm run check` após o Pix: 378 testes, 269 pass, 10 fail, 99
+  skipped — os 10 fail são os mesmos da base (graphify-gate,
+  graphify-global ×3, seguranca-edge-segredos-deps 7.4,
+  seguranca-sw-estado 3.2, seguranca-xss-csp 2.1/2.2/2.3/2.6). Sem
+  regressão. Billing continua off.
+
 ## Não provado (vale para as tarefas 1 e 2)
 
 - Chamada real à API do Mercado Pago, primeiro pagamento e webhook

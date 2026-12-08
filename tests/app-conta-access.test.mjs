@@ -127,8 +127,8 @@ test('tela Conta: inadimplente só-MP atualiza o pagamento por novo checkout; St
   const backend = readFileSync(new URL('../src/data/backend.js', import.meta.url), 'utf8');
   assert.match(backend, /invokeAndGo\('criar-checkout-faro'/, 'checkout abre criar-checkout-faro');
   const actions = readFileSync(new URL('../src/ui/conta-actions.js', import.meta.url), 'utf8');
-  assert.match(actions, /async checkout\(\)/, 'conta.checkout existe');
-  assert.match(actions, /backend\.startCheckout\(\)/, 'conta.checkout chama startCheckout');
+  assert.match(actions, /async checkout\(method\)/, 'conta.checkout recebe o método');
+  assert.match(actions, /startCheckout\(m \? \{ paymentMethod: m \} : \{\}\)/, 'conta.checkout passa o método ao backend');
 });
 
 // N2 (revisão, passo 8): o webhook do Mercado Pago escreve status `trialing`
@@ -154,4 +154,30 @@ test('auxiliares: direito e dias restantes', () => {
   assert.equal(daysLeft({ currentPeriodEnd: inDays(0.2) }, NOW), 1);
   assert.equal(daysLeft({ currentPeriodEnd: inDays(-5) }, NOW), 0);
   assert.equal(daysLeft({}, NOW), null);
+});
+
+// Pix recorrente (Opção A): a tela de assinatura oferece Pix ou cartão
+// antes do checkout; a assinatura ativa mostra o método (Pix = débito
+// automático); o pending com Pix explica a autorização no banco.
+test('tela Conta: assinatura oferece Pix ou cartão; ativa mostra o método', () => {
+  const src = readFileSync(new URL('../src/ui/vals-secondary.js', import.meta.url), 'utf8');
+  const def = src.split('\n').find(l => l.includes("title: 'Sem assinatura'"));
+  assert.ok(def, 'caso sem assinatura existe');
+  assert.match(def, /methods: true/, 'nova assinatura oferece a escolha do método');
+  const canceled = src.split('\n').find(l => l.includes("title: 'Assinatura cancelada'"));
+  assert.ok(canceled, 'caso cancelada existe');
+  assert.match(canceled, /methods: true/);
+  const pending = src.split('\n').find(l => l.includes("case 'pending'"));
+  assert.ok(pending, 'caso pending existe');
+  assert.doesNotMatch(pending, /methods: true/, 'pending reusa o init_point, sem nova escolha');
+  assert.match(pending, /Você escolheu Pix/, 'pending com Pix explica a autorização no banco');
+  assert.match(src, /Pagamento via Pix — débito automático/, 'ativa mostra Pix como débito automático');
+  assert.match(src, /const hasMethods = subView\.methods === true/, 'o cartão expõe hasMethods');
+  assert.match(src, /hasAction: !!onSub, hasMethods, onAction/, 'o cartão passa hasMethods ao template');
+  assert.match(src, /onPix: \(\) => conta\.checkout\('pix'\)/, 'Pix chama checkout com pix');
+  assert.match(src, /onCard: \(\) => conta\.checkout\('card'\)/, 'cartão chama checkout com card');
+  const tpl = readFileSync(new URL('../src/ui/template.body.html', import.meta.url), 'utf8');
+  assert.match(tpl, /conta\.subscription\.onPix/, 'template tem o botão Pix');
+  assert.match(tpl, /conta\.subscription\.onCard/, 'template tem o botão de cartão');
+  assert.match(tpl, /Pix · débito automático/, 'rótulo do Pix');
 });

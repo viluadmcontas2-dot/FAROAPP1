@@ -247,3 +247,20 @@ seção "Correção dos achados da revisão").
   novos, todos passando, sem regressão. As 10 falhas são as da base
   (graphify-gate 1, graphify-global 3, seguranca-edge-segredos-deps
   7.4, seguranca-sw-estado 3.2, seguranca-xss-csp 4).
+
+## Adendo — Pix recorrente, Opção A (08/12/2026)
+
+- 6 testes novos (378 no total): `mapMpPaymentMethod` (unidade) e
+  contrato do webhook/checkout em `tests/mercado-pago-funcoes.test.mjs`
+  (3); escolha do método no checkout e leitura do `paymentMethod` em
+  `tests/backend-auth.test.mjs` (2); escolha Pix/cartão na tela e
+  exibição do método em `tests/app-conta-access.test.mjs` (1). Asserção
+  da coluna `mp_payment_method` em `tests/sql/mercado-pago.test.sql`
+  (não executada localmente — validação no banco real, passo 9).
+- Placar após o Pix: **378 testes, 269 pass, 10 fail, 99 skipped**.
+  Os 10 fail são exatamente os da base (graphify-gate,
+  graphify-global ×3, seguranca-edge-segredos-deps 7.4,
+  seguranca-sw-estado 3.2, seguranca-xss-csp 2.1/2.2/2.3/2.6).
+  Sem regressão. Billing continua off.
+- `src/ui/view.gen.js` regenerado a partir do template (botões Pix e
+  cartão); `src/ui/pseudo.gen.css` restaurado (só ruído de CRLF).

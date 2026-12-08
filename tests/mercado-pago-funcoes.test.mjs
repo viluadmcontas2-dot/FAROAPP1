@@ -33,6 +33,20 @@ test('MP shared: mapeamento de estados do preapproval (canceled e cancelled são
   assert.equal(m.mapMpPreapprovalStatus(undefined), null);
 });
 
+test('MP shared: mapeamento do método de pagamento (pix, bandeiras, saldo, resto)', async () => {
+  const m = await import('../supabase/functions/_shared/faro-billing.js');
+  assert.equal(m.mapMpPaymentMethod('pix'), 'pix');
+  assert.equal(m.mapMpPaymentMethod('PIX'), 'pix');
+  for (const brand of ['visa', 'master', 'amex', 'elo', 'hipercard', 'diners']) assert.equal(m.mapMpPaymentMethod(brand), 'card', brand);
+  assert.equal(m.mapMpPaymentMethod('account_money'), 'account_money');
+  assert.equal(m.mapMpPaymentMethod('bolbradesco'), 'other');
+  assert.equal(m.mapMpPaymentMethod('foo'), 'other');
+  assert.equal(m.mapMpPaymentMethod(''), null);
+  assert.equal(m.mapMpPaymentMethod(null), null);
+  assert.equal(m.mapMpPaymentMethod(undefined), null);
+  assert.deepEqual(m.MP_PAYMENT_METHODS, ['pix', 'card', 'account_money', 'other']);
+});
+
 test('MP shared: preapproval vivo é authorized ou pending, com id', async () => {
   const m = await import('../supabase/functions/_shared/faro-billing.js');
   assert.equal(m.hasMpLivePreapproval({ mp_preapproval_id: 'p1', mp_status: 'authorized' }), true);
@@ -197,6 +211,11 @@ test('MP webhook: idempotência pelo x-request-id em faro_mp_webhook_events; rel
   assert.doesNotMatch(mpWebhook, /searchParams\.get\('(external_reference|user_id|userId)'\)/, 'usuário nunca vem da query');
 });
 
+test('MP webhook: grava o método de pagamento do preapproval relido (Pix, Opção A)', () => {
+  assert.match(mpWebhook, /mapMpPaymentMethod\(preapproval\?\.payment_method_id\)/);
+  assert.match(mpWebhook, /if \(method\) update\.mp_payment_method = method;/, 'só grava quando o GET devolve o método');
+});
+
 test('MP webhook: cancelamento mantém acesso até o fim do período pago; estado desconhecido não muda o acesso', () => {
   assert.match(mpWebhook, /cancel_at_period_end = true/, 'cancelado com período vigente fica active + cancel_at_period_end');
   assert.match(mpWebhook, /canceled_at_period_end/);
@@ -316,6 +335,17 @@ test('MP checkout: pagamento em atraso (past_due/unpaid) cancela o preapproval a
   const at = k => checkout.indexOf(k);
   assert.ok(at("past_due") < at('Você já tem uma assinatura ativa.'), 'o 409 só vale quando não é pagamento em atraso');
   assert.ok(at('cancelled') < at("fetch(`${MP_API_BASE}/preapproval`, {"), 'o antigo é cancelado antes de criar o novo');
+});
+
+test("MP checkout: aceita payment_method do app só como UX; não envia método ao Mercado Pago (Pix, Opção A)", () => {
+  assert.match(checkout, /readTextLimited\(req, MAX_BODY_BYTES\)/, 'lê o corpo com limite');
+  assert.match(checkout, /reqBody\?\.payment_method === 'pix'/, 'lê a escolha do app');
+  assert.match(checkout, /Método de pagamento inválido/, 'recusa método inválido');
+  const postBody = checkout.match(/fetch\(`\$\{MP_API_BASE\}\/preapproval`, \{[\s\S]*?body: JSON\.stringify\(\{([\s\S]*?)\n          \}\),/);
+  assert.ok(postBody, 'corpo do POST /preapproval existe');
+  assert.doesNotMatch(postBody[1], /payment_method/, 'nenhum campo de método vai ao Mercado Pago');
+  assert.match(postBody[1], /status: 'pending'/);
+  assert.match(postBody[1], /external_reference: userId/);
 });
 
 // ---------- exclusão reescrita (contrato estático) ----------

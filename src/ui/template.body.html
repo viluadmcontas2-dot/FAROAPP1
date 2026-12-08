@@ -742,7 +742,10 @@
 <span style="width:46px;height:46px;flex:none;border-radius:15px;background:{{ t.goldSoft }};color:{{ t.gold }};display:flex;align-items:center;justify-content:center;font-size:23px"><i class="{{ conta.subscription.icon }}"></i></span>
 <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:800">{{ conta.subscription.title }}</span><span style="font-size:14px;line-height:1.4;color:{{ t.muted }};text-wrap:pretty">{{ conta.subscription.sub }}</span></span>
 </div>
-<sc-if value="{{ conta.subscription.hasAction }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ conta.subscription.onAction }}" style="height:60px;border-radius:30px;border:none;background:{{ t.gold }};color:{{ t.goldInk }};font-size:16px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px">{{ conta.subscription.label }}</button></sc-if>
+<sc-if value="{{ conta.subscription.hasAction }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ conta.subscription.hasMethods }}" hint-placeholder-val="{{ true }}"><span style="display:flex;flex-direction:column;gap:10px"><button sc-camel-on-click="{{ conta.subscription.onPix }}" style="height:52px;border-radius:26px;border:none;background:{{ t.gold }};color:{{ t.goldInk }};font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">Pix · débito automático</button><button sc-camel-on-click="{{ conta.subscription.onCard }}" style="height:52px;border-radius:26px;border:1px solid {{ t.line2 }};background:transparent;color:{{ t.ink }};font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">Cartão de crédito</button></span></sc-if>
+<sc-if value="{{ !conta.subscription.hasMethods }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ conta.subscription.onAction }}" style="height:60px;border-radius:30px;border:none;background:{{ t.gold }};color:{{ t.goldInk }};font-size:16px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px">{{ conta.subscription.label }}</button></sc-if>
+</sc-if>
 </div>
 </sc-if>
 

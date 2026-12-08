@@ -5,10 +5,12 @@ import {
   MP_MONTHLY_AMOUNT,
   MP_CURRENCY
 } from '../_shared/faro-billing.js';
+import { readTextLimited } from '../_shared/faro-http.js';
 
 const mpAccessToken = Deno.env.get('MP_ACCESS_TOKEN') || '';
 const appUrl = Deno.env.get('FARO_APP_URL') || '';
 const MP_TIMEOUT_MS = 10_000;
+const MAX_BODY_BYTES = 1_024;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -28,6 +30,19 @@ export default {
     if (!(Deno.env.get('FARO_BILLING_ENABLED') === 'true')) return json({ error: 'Cobrança ainda não aberta.' }, 503);
     if (!mpAccessToken || !appUrl) return json({ error: 'Cobrança ainda não configurada.' }, 503);
     if (!/^https:\/\/[^\s]+$/.test(appUrl)) return json({ error: 'Cobrança ainda não configurada.' }, 503);
+
+    // Escolha do método no app ("pix" | "card") — só UX: NÃO existe campo
+    // de método no POST /preapproval do Mercado Pago (o pagador escolhe o
+    // meio na página do init_point), por isso o campo é validado e NÃO é
+    // enviado ao Mercado Pago. O método de verdade é o que o webhook grava
+    // a partir do GET /preapproval (mp_payment_method). Sem o campo, o
+    // fluxo continua idêntico ao de cartão.
+    const rawBody = await readTextLimited(req, MAX_BODY_BYTES);
+    if (!rawBody.ok) return json({ error: 'Pedido grande demais.' }, 413);
+    let reqBody: any = null;
+    try { reqBody = JSON.parse(rawBody.text); } catch { reqBody = null; }
+    const paymentMethod = reqBody?.payment_method === 'pix' || reqBody?.payment_method === 'card' ? reqBody.payment_method : null;
+    if (reqBody && reqBody.payment_method !== undefined && !paymentMethod) return json({ error: 'Método de pagamento inválido.' }, 400);
 
     const email = String(ctx.jwtClaims?.email || ctx.userClaims?.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Crie sua conta com e-mail para assinar.' }, 403);

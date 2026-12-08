@@ -125,16 +125,22 @@ export function snapshotSummary(state, today) {
   } catch { return 'Resumo indisponível'; }
 }
 
-const SUB_VIEW = (sub, now) => {
+// Método de pagamento da assinatura (Pix recorrente, Opção A): o webhook
+// grava `mp_payment_method` (normalizado) a partir do GET /preapproval.
+// Pix = débito automático mensal (Pix Automático); cartão = cobrança no
+// cartão. Sem método gravado, o cartão não mostra nada.
+const METHOD_LINE = { pix: 'Pagamento via Pix — débito automático.', card: 'Pagamento com cartão.', account_money: 'Pagamento com saldo em conta.' };
+
+const SUB_VIEW = (sub, now, chosenMethod = null) => {
   const end = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
   if (sub.error) return { title: 'Não deu para conferir sua assinatura', sub: 'Conecte-se à internet e tente de novo.', action: 'retry', label: 'Tentar de novo' };
   switch (sub.status) {
     case 'trialing': { const d = daysLeft(sub, now); const isMp = !!sub.mpStatus; return { title: 'Teste grátis', sub: d === null ? 'Seu teste grátis está ativo.' : d === 0 ? 'Seu teste termina hoje.' : `Faltam ${plural(d, 'dia', 'dias')} do teste grátis.`, action: isMp ? 'cancel' : 'portal', label: isMp ? 'Cancelar assinatura' : 'Gerenciar assinatura' }; }
-    case 'active': case 'authorized': { const isMp = !!sub.mpStatus; if (isMp && sub.cancelAtPeriodEnd) return { title: 'Assinatura ativa', sub: end ? `Termina em ${end}.` : 'Tudo certo com a sua assinatura.', action: '', label: '' }; return { title: 'Assinatura ativa', sub: end ? (sub.cancelAtPeriodEnd ? `Termina em ${end}.` : `Renova em ${end}.`) : 'Tudo certo com a sua assinatura.', action: isMp ? 'cancel' : 'portal', label: isMp ? 'Cancelar assinatura' : 'Gerenciar assinatura' }; }
-    case 'pending': return { title: 'Assinatura aguardando confirmação', sub: 'Você criou a assinatura no Mercado Pago, mas ainda não confirmou o pagamento. Toque para continuar.', action: 'checkout', label: 'Continuar assinatura' };
-    case 'past_due': case 'unpaid': { const isMp = !!sub.mpStatus; return { title: 'Pagamento pendente', sub: 'Atualize o pagamento para continuar usando o Faro.', action: isMp ? 'checkout' : 'portal', label: 'Atualizar pagamento' }; }
-    case 'canceled': case 'paused': return { title: 'Assinatura cancelada', sub: `Assine de novo para voltar a usar o Faro: ${PRICE}, cobrado já no começo. O teste grátis vale uma vez por pessoa.`, action: 'checkout', label: 'Assinar de novo' };
-    default: return { title: 'Sem assinatura', sub: `Teste o Faro por 2 dias, sem cartão, depois ${PRICE}. Cancele quando quiser.`, action: 'checkout', label: 'Começar 2 dias grátis' };
+    case 'active': case 'authorized': { const isMp = !!sub.mpStatus; const ml = METHOD_LINE[sub.paymentMethod] || ''; const withMethod = text => ml ? `${text} ${ml}` : text; if (isMp && sub.cancelAtPeriodEnd) return { title: 'Assinatura ativa', sub: withMethod(end ? `Termina em ${end}.` : 'Tudo certo com a sua assinatura.'), action: '', label: '' }; return { title: 'Assinatura ativa', sub: withMethod(end ? (sub.cancelAtPeriodEnd ? `Termina em ${end}.` : `Renova em ${end}.`) : 'Tudo certo com a sua assinatura.'), action: isMp ? 'cancel' : 'portal', label: isMp ? 'Cancelar assinatura' : 'Gerenciar assinatura' }; }
+    case 'pending': return { title: 'Assinatura aguardando confirmação', sub: chosenMethod === 'pix' ? 'Você escolheu Pix: autorize o débito automático no app do seu banco para ativar a assinatura. Toque para continuar.' : 'Você criou a assinatura no Mercado Pago, mas ainda não confirmou o pagamento. Toque para continuar.', action: 'checkout', label: 'Continuar assinatura' };
+    case 'past_due': case 'unpaid': { const isMp = !!sub.mpStatus; return { title: 'Pagamento pendente', sub: 'Atualize o pagamento para continuar usando o Faro. Pix ou cartão, você escolhe.', action: isMp ? 'checkout' : 'portal', label: 'Atualizar pagamento', methods: isMp }; }
+    case 'canceled': case 'paused': return { title: 'Assinatura cancelada', sub: `Assine de novo para voltar a usar o Faro: ${PRICE}, cobrado já no começo. O teste grátis vale uma vez por pessoa. Escolha Pix ou cartão.`, action: 'checkout', label: 'Assinar de novo', methods: true };
+    default: return { title: 'Sem assinatura', sub: `Teste o Faro por 2 dias, sem cartão, depois ${PRICE} por mês — Pix ou cartão, você escolhe. Cancele quando quiser.`, action: 'checkout', label: 'Começar 2 dias grátis', methods: true };
   }
 };
 
@@ -181,9 +187,10 @@ export function contaVals(k) {
   if (!billing) subView = { title: 'Assinatura abre em breve', sub: `Por enquanto o Faro está liberado para você usar sem pagar. Quando abrir: grátis por 2 dias, depois ${PRICE}.`, action: '', label: '' };
   else if (!user) subView = { title: 'Teste grátis por 2 dias', sub: 'Entre ou crie sua conta para começar o teste.', action: '', label: '' };
   else if (ct.sub === undefined) subView = { title: 'Conferindo sua assinatura…', sub: '', action: '', label: '' };
-  else subView = SUB_VIEW(ct.sub, now);
+  else subView = SUB_VIEW(ct.sub, now, ct.payMethod || null);
   const onSub = { checkout: conta.checkout, portal: conta.portal, cancel: conta.cancelSub, retry: conta.retrySub }[subView.action];
-  const subscription = { show: configured && !access.checking, icon: billing ? 'ph-fill ph-star-four' : 'ph-fill ph-clock', title: subView.title, sub: subView.sub, label: subView.label, hasAction: !!onSub, onAction: onSub || (() => {}) };
+  const hasMethods = subView.methods === true && subView.action === 'checkout' && !!onSub;
+  const subscription = { show: configured && !access.checking, icon: billing ? 'ph-fill ph-star-four' : 'ph-fill ph-clock', title: subView.title, sub: subView.sub, label: subView.label, hasAction: !!onSub, hasMethods, onAction: onSub || (() => {}), onPix: () => conta.checkout('pix'), onCard: () => conta.checkout('card') };
 
   const blockedText = access.blocked && !access.checking ? blockedIntro(access.decision) : '';
   return {

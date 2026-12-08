@@ -2,6 +2,7 @@ import { withSupabase } from 'npm:@supabase/server@1.4.1';
 import { readTextLimited } from '../_shared/faro-http.js';
 import {
   mapMpPreapprovalStatus,
+  mapMpPaymentMethod,
   mpPeriodEndFrom,
   parseMpSignature,
   verifyMpSignature,
@@ -44,7 +45,10 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 // mpPeriodEndFrom e o comentário do cancelamento abaixo), se o GET
 // /preapproval devolve `start_date` e `next_payment_date`, e se o status da
 // cobrança autorizada vem em `payment.status` ou no nível superior.
-// O teste real de R$ 1,00 prova.
+// Pix recorrente (Opção A): também não provado que o GET /preapproval
+// devolve `payment_method_id: "pix"` quando o pagador escolhe Pix, nem que
+// escolher Pix no init_point cria um mandato recorrente (e não um Pix único).
+// O teste real prova.
 export default {
   fetch: withSupabase({ auth: 'none' }, async (req, ctx) => {
     if (req.method !== 'POST') return new Response('Método não permitido', { status: 405, headers: { Allow: 'POST' } });
@@ -163,6 +167,12 @@ export default {
         mp_payer_email: typeof preapproval?.payer_email === 'string' ? preapproval.payer_email : (row?.mp_payer_email ?? null),
         updated_at: nowIso
       };
+      // Método de pagamento (Pix recorrente, Opção A): o GET /preapproval
+      // devolve `payment_method_id`; grava o valor normalizado para o app
+      // mostrar Pix x cartão. Sem o campo, a coluna fica como estava (não
+      // apaga o método já gravado).
+      const method = mapMpPaymentMethod(preapproval?.payment_method_id);
+      if (method) update.mp_payment_method = method;
       let result = renewal ? 'renewed' : 'applied';
       if (faroStatus === 'canceled') {
         // Cancelamento mantém o acesso até o fim do período pago (dedução, NÃO

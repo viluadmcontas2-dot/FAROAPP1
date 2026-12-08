@@ -20,6 +20,7 @@ Fale com a gente no WhatsApp.
 
 **Dúvidas comuns**
 - **Como cancelo?** Toque em "Cancelar assinatura" na tela Conta. Sem burocracia. O acesso continua até o fim do mês já pago.
+- **Como pago com Pix?** Escolha Pix na hora de assinar e autorize o débito automático no app do seu banco. O valor de R$ 22,99 é debitado todo mês. Para cancelar, toque em "Cancelar assinatura" na tela Conta ou cancele a autorização no app do banco.
 - **Fui cobrado e me arrependi.** Fale com a gente em até 7 dias depois da cobrança. Devolvemos o valor.
 - **Como excluo minha conta?** Conta > "Excluir minha conta" e confirmar "Excluir tudo agora?". Isso também cancela a assinatura.
 - **Troquei de celular.** Entre com o mesmo e-mail. Seus dados estão na nuvem.

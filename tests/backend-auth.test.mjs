@@ -80,7 +80,7 @@ test('assinatura: lê status; status desconhecido vira inactive', async () => {
   const { backend, server } = make();
   await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
   server.subs.set('ua', { status: 'active', stripe_customer_id: 'cus_1', current_period_end: '2026-12-01', cancel_at_period_end: true });
-  assert.deepEqual(await backend.fetchSubscription(), { status: 'active', hasCustomer: true, mpStatus: null, currentPeriodEnd: '2026-12-01', trialEnd: null, cancelAtPeriodEnd: true, billingEnabled: true });
+  assert.deepEqual(await backend.fetchSubscription(), { status: 'active', hasCustomer: true, mpStatus: null, paymentMethod: null, currentPeriodEnd: '2026-12-01', trialEnd: null, cancelAtPeriodEnd: true, billingEnabled: true });
   server.subs.set('ua', { status: 'hacked' });
   assert.equal((await backend.fetchSubscription()).status, 'inactive');
 });
@@ -126,7 +126,7 @@ test('assinatura: Mercado Pago (pending/authorized) lê mp_status e preapproval'
   const { backend, server } = make();
   await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
   server.subs.set('ua', { status: 'pending', mp_preapproval_id: 'pre_1', mp_status: 'pending', current_period_end: null, cancel_at_period_end: false });
-  assert.deepEqual(await backend.fetchSubscription(), { status: 'pending', hasCustomer: true, mpStatus: 'pending', currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: true });
+  assert.deepEqual(await backend.fetchSubscription(), { status: 'pending', hasCustomer: true, mpStatus: 'pending', paymentMethod: null, currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: true });
   server.subs.set('ua', { status: 'authorized', mp_preapproval_id: 'pre_1', mp_status: 'AUTHORIZED', current_period_end: '2027-01-01', cancel_at_period_end: false });
   const sub = await backend.fetchSubscription();
   assert.equal(sub.status, 'authorized');
@@ -147,4 +147,28 @@ test('assinatura: devolve fim do teste após ativação e null quando ausente', 
   }
   server.subs.set('ua', { status: 'active', trial_end: null });
   assert.equal((await backend.fetchSubscription()).trialEnd, null);
+});
+
+test('checkout: envia a escolha Pix/cartão ao criar-checkout-faro; sem escolha, não envia método', async () => {
+  const { backend, server, redirects } = make();
+  await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
+  server.invoke['criar-checkout-faro'] = { url: 'https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=abc' };
+  await backend.startCheckout({ paymentMethod: 'pix' });
+  assert.deepEqual(server.calls.at(-1), { name: 'criar-checkout-faro', body: { payment_method: 'pix' } });
+  await backend.startCheckout({ paymentMethod: 'card' });
+  assert.deepEqual(server.calls.at(-1), { name: 'criar-checkout-faro', body: { payment_method: 'card' } });
+  await backend.startCheckout({ paymentMethod: 'boleto' });
+  assert.deepEqual(server.calls.at(-1), { name: 'criar-checkout-faro', body: undefined });
+  await backend.startCheckout();
+  assert.deepEqual(server.calls.at(-1), { name: 'criar-checkout-faro', body: undefined });
+  assert.equal(redirects.length, 4);
+});
+
+test('assinatura: lê o método de pagamento do Mercado Pago (Pix/cartão)', async () => {
+  const { backend, server } = make();
+  await backend.signIn({ email: 'a@x.com', password: 'senha-forte-1' });
+  server.subs.set('ua', { status: 'active', mp_preapproval_id: 'pre_1', mp_status: 'authorized', mp_payment_method: 'pix', current_period_end: '2027-01-01', cancel_at_period_end: false });
+  assert.equal((await backend.fetchSubscription()).paymentMethod, 'pix');
+  server.subs.set('ua', { status: 'active', mp_preapproval_id: 'pre_1', mp_status: 'authorized', mp_payment_method: 'card', current_period_end: '2027-01-01', cancel_at_period_end: false });
+  assert.equal((await backend.fetchSubscription()).paymentMethod, 'card');
 });

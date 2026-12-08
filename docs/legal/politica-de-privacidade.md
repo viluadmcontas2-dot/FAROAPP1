@@ -12,18 +12,18 @@ Esta política explica, em palavras simples, o que o Faro guarda sobre você, pa
 - **Dados financeiros que você digita (ganhos, km, contas, metas):** calcular o seu lucro e guardar a cópia na nuvem.
 - **Perfil (nome de exibição, cidade, região, escolha de receber avisos):** personalizar o app e os avisos.
 - **Identificador do aparelho e dados de notificação:** sincronizar sem conflito entre aparelhos e enviar avisos, se você ligar.
-- **Dados da assinatura (situação, data de renovação, código da assinatura no Mercado Pago):** liberar o acesso e cobrar.
+- **Dados da assinatura (situação, data de renovação, código da assinatura no Mercado Pago e meio de pagamento — Pix ou cartão):** liberar o acesso e cobrar.
 - **Marca irreversível do seu e-mail (resumo criptográfico, "hash") e data do teste:** garantir que o teste de 2 dias valha uma vez por pessoa.
 - **Registros técnicos de segurança:** proteger o serviço contra abuso.
 
-- **Cartão:** o pagamento fica só no Mercado Pago. O Faro não vê nem guarda o número do cartão nem os dados do seu pagamento.
+- **Pagamento (cartão ou Pix):** o pagamento fica só no Mercado Pago. O Faro não vê nem guarda o número do cartão, os dados do Pix nem os dados do seu pagamento. No Pix, a autorização do débito é feita no app do seu banco.
 - **O Faro não vende seus dados** e não usa seus números financeiros para publicidade.
 - O app funciona offline, com os dados no aparelho. Com a conta, uma cópia fica na nuvem para você trocar de celular sem perder nada.
 
 ## 2. Com quem compartilhamos
 Só com empresas que fazem o serviço funcionar (operadores):
 - **Supabase:** conta (login por e-mail) e banco de dados na nuvem.
-- **Mercado Pago:** cobrança e pagamento. Recebe seu e-mail e os dados do pagamento que você autoriza na página do Mercado Pago.
+- **Mercado Pago:** cobrança e pagamento. Recebe seu e-mail e os dados do pagamento que você autoriza na página do Mercado Pago ou no app do seu banco (Pix Automático).
 - **Cloudflare:** hospeda e entrega o aplicativo; pode registrar dados técnicos de acesso (como IP).
 
 Algumas dessas empresas ficam fora do Brasil, então seus dados podem ser tratados no exterior, com as garantias previstas na LGPD (art. 33). Também podemos informar dados se uma autoridade exigir por lei.

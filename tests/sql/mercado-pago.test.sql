@@ -12,6 +12,7 @@ begin
   perform pg_temp.assert(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'faro_subscriptions' and column_name = 'mp_preapproval_id'), 'coluna mp_preapproval_id existe');
   perform pg_temp.assert(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'faro_subscriptions' and column_name = 'mp_payer_email'), 'coluna mp_payer_email existe');
   perform pg_temp.assert(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'faro_subscriptions' and column_name = 'mp_status'), 'coluna mp_status existe');
+  perform pg_temp.assert(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'faro_subscriptions' and column_name = 'mp_payment_method'), 'coluna mp_payment_method existe');
   -- Sem assinatura, recebe os dois dias.
   insert into auth.users (id, email, email_confirmed_at) values (u, 'mp.teste@exemplo.com', now());
   perform pg_temp.assert(public.faro_trial_days_for(u) = 2, 'sem assinatura recebe dois dias');

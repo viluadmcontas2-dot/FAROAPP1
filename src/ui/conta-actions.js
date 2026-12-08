@@ -8,7 +8,7 @@ const writeCache = (uid, sub) => { try { window.localStorage.setItem(SUB_CACHE, 
 
 export const newContaState = cloud => ({
   auth: { mode: 'entrar', email: '', password: '', show: false, busy: false, msg: null },
-  sub: undefined, confirm: null, swApply: null, restored: !(cloud && cloud.ready), busy: false, trialWarned: false, del: 0, delBusy: false, delMsg: '',
+  sub: undefined, confirm: null, swApply: null, restored: !(cloud && cloud.ready), busy: false, trialWarned: false, del: 0, delBusy: false, delMsg: '', payMethod: null,
 });
 
 export function contaActions(app) {
@@ -47,7 +47,7 @@ export function contaActions(app) {
     },
     stop() { window.removeEventListener(SW_UPDATE_EVENT, this.onSw); seq += 1; },
     // chamado quando a conta muda (entrou/saiu): confere a assinatura de novo
-    onUser(prevId, id) { if (prevId !== id) { setCt({ sub: undefined, confirm: null, del: 0, delBusy: false, delMsg: '' }); loadSub(); } },
+    onUser(prevId, id) { if (prevId !== id) { setCt({ sub: undefined, confirm: null, del: 0, delBusy: false, delMsg: '', payMethod: null }); loadSub(); } },
 
     setAuth, setCt,
     setField: key => e => setAuth({ [key]: e.target.value, msg: null }),
@@ -131,7 +131,17 @@ export function contaActions(app) {
       } catch { say(false, 'Não deu para concluir. Seus dados continuam salvos neste aparelho. Tente de novo.'); }
     },
 
-    async checkout() { try { await cloud().backend.startCheckout(); } catch (err) { say(false, (err && err.message) || 'Não deu para abrir a assinatura. Tente de novo.'); } },
+    // Abrir o checkout com o método escolhido ("pix" | "card"): a escolha é
+    // só UX — o servidor valida e não a envia ao Mercado Pago (não existe
+    // campo de método no POST /preapproval); o pagador escolhe o meio na
+    // página do Mercado Pago. Sem método, o fluxo é o de sempre. A escolha
+    // fica guardada (payMethod) para a tela de "aguardando confirmação"
+    // explicar a autorização do Pix no app do banco.
+    async checkout(method) {
+      const m = method === 'pix' || method === 'card' ? method : null;
+      if (m) setCt({ payMethod: m });
+      try { await cloud().backend.startCheckout(m ? { paymentMethod: m } : {}); } catch (err) { say(false, (err && err.message) || 'Não deu para abrir a assinatura. Tente de novo.'); }
+    },
     async portal() { try { await cloud().backend.openPortal(); } catch (err) { say(false, (err && err.message) || 'Não deu para abrir a assinatura. Tente de novo.'); } },
     // Cancelar a assinatura do Mercado Pago: 1 passo de confirmação (window.confirm,
     // como em signOut). O acesso continua até o fim do período pago.

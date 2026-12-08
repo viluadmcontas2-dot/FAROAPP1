@@ -225,11 +225,11 @@ export const createBackend = ({
   };
 
   const fetchSubscription = async () => {
-    const empty = { status: 'inactive', hasCustomer: false, mpStatus: null, currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: config.billingEnabled };
+    const empty = { status: 'inactive', hasCustomer: false, mpStatus: null, paymentMethod: null, currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, billingEnabled: config.billingEnabled };
     if (!config.billingEnabled || !user) return empty;
     try {
       const { data, error } = await getClient().from('faro_subscriptions')
-        .select('status,stripe_customer_id,mp_preapproval_id,mp_status,current_period_end,cancel_at_period_end,trial_end')
+        .select('status,stripe_customer_id,mp_preapproval_id,mp_status,mp_payment_method,current_period_end,cancel_at_period_end,trial_end')
         .eq('user_id', user.id).maybeSingle();
       if (error) throw error;
       if (!data) return empty;
@@ -237,6 +237,7 @@ export const createBackend = ({
         status: SUBSCRIPTION_STATUSES.includes(data.status) ? data.status : 'inactive',
         hasCustomer: Boolean(data.stripe_customer_id || data.mp_preapproval_id),
         mpStatus: typeof data.mp_status === 'string' ? data.mp_status.toLowerCase() : null,
+        paymentMethod: typeof data.mp_payment_method === 'string' ? data.mp_payment_method.toLowerCase() : null,
         currentPeriodEnd: data.current_period_end || null,
         trialEnd: data.trial_end || null,
         cancelAtPeriodEnd: Boolean(data.cancel_at_period_end),
@@ -245,12 +246,12 @@ export const createBackend = ({
     } catch (e) { throw fail(isNetworkError(e) ? 'offline' : 'unavailable'); }
   };
 
-  const invokeAndGo = async (name, hosts) => {
+  const invokeAndGo = async (name, hosts, body) => {
     if (!config.billingEnabled) throw fail('billing_off');
     requireUser();
     let data;
     try {
-      const res = await getClient().functions.invoke(name, { method: 'POST' });
+      const res = await getClient().functions.invoke(name, body === undefined ? { method: 'POST' } : { method: 'POST', body });
       if (res.error) throw res.error;
       data = res.data;
     } catch (e) {
@@ -262,7 +263,14 @@ export const createBackend = ({
     redirect(url);
     return { url };
   };
-  const startCheckout = () => invokeAndGo('criar-checkout-faro', CHECKOUT_HOSTS);
+  // Escolha do método ("pix" | "card") vai só como informação de UX ao
+  // criar-checkout-faro: NÃO existe campo de método no POST /preapproval do
+  // Mercado Pago (o pagador escolhe o meio na página do init_point); o
+  // servidor valida e ignora o campo. Sem escolha, o fluxo é o de sempre.
+  const startCheckout = ({ paymentMethod = null } = {}) => {
+    const m = paymentMethod === 'pix' || paymentMethod === 'card' ? paymentMethod : null;
+    return invokeAndGo('criar-checkout-faro', CHECKOUT_HOSTS, m ? { payment_method: m } : undefined);
+  };
   const openPortal = () => invokeAndGo('abrir-portal-faro', PORTAL_HOSTS);
 
   // Cancelar a assinatura do Mercado Pago (N1): não há portal do Mercado Pago

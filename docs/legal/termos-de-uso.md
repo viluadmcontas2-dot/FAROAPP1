@@ -19,11 +19,11 @@ Quem oferece o Faro: 53.362.776 Vitor Hugo de Souza da Costa (MEI), CNPJ 53.362.
 - Preço: R$ 22,99 por mês, cobrado todo mês pelo Mercado Pago.
 - Teste de 2 dias: você usa tudo por 2 dias, sem cartão. Para continuar depois, confirme a assinatura no Mercado Pago antes do fim do teste; a cobrança começa no fim do teste. Sem confirmação, o acesso para e você não paga nada. O teste vale uma vez por pessoa e exige e-mail confirmado.
 - Avisamos você antes do fim do teste, dentro do app (veja `aviso-fim-do-teste.md`).
-- O pagamento é feito pelo Mercado Pago. O Faro não vê nem guarda o número do seu cartão nem os dados do seu pagamento.
+- O pagamento é feito pelo Mercado Pago, no cartão de crédito ou no Pix (débito automático mensal — Pix Automático). No Pix, você autoriza o débito uma única vez no app do seu banco; os débitos mensais passam a ocorrer sozinhos, e você pode cancelar a autorização no app do banco a qualquer momento. O Faro não vê nem guarda o número do seu cartão, os dados do Pix nem os dados do seu pagamento.
 - Se uma cobrança falhar, o Mercado Pago tenta cobrar de novo sozinho. Enquanto a assinatura estiver ativa, o acesso continua.
 
 ## 4. Cancelar quando quiser
-- Cancele a qualquer momento na tela Conta, em "Cancelar assinatura". Não precisa falar com ninguém.
+- Cancele a qualquer momento na tela Conta, em "Cancelar assinatura". Não precisa falar com ninguém. No Pix, você também pode cancelar a autorização do débito no app do seu banco.
 - Se cancelar durante o teste, você não paga nada.
 - Se cancelar depois, não haverá novas cobranças e o acesso continua até o fim do mês já pago.
 - Excluir a conta também cancela a assinatura.
