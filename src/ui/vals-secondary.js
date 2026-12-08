@@ -129,8 +129,8 @@ const SUB_VIEW = (sub, now) => {
   const end = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
   if (sub.error) return { title: 'Não deu para conferir sua assinatura', sub: 'Conecte-se à internet e tente de novo.', action: 'retry', label: 'Tentar de novo' };
   switch (sub.status) {
-    case 'trialing': { const d = daysLeft(sub, now); return { title: 'Teste grátis', sub: d === null ? 'Seu teste grátis está ativo.' : d === 0 ? 'Seu teste termina hoje.' : `Faltam ${plural(d, 'dia', 'dias')} do teste grátis.`, action: 'portal', label: 'Gerenciar assinatura' }; }
-    case 'active': case 'authorized': return { title: 'Assinatura ativa', sub: end ? (sub.cancelAtPeriodEnd ? `Termina em ${end}.` : `Renova em ${end}.`) : 'Tudo certo com a sua assinatura.', action: 'portal', label: 'Gerenciar assinatura' };
+    case 'trialing': { const d = daysLeft(sub, now); const isMp = !!sub.mpStatus; return { title: 'Teste grátis', sub: d === null ? 'Seu teste grátis está ativo.' : d === 0 ? 'Seu teste termina hoje.' : `Faltam ${plural(d, 'dia', 'dias')} do teste grátis.`, action: isMp ? 'cancel' : 'portal', label: isMp ? 'Cancelar assinatura' : 'Gerenciar assinatura' }; }
+    case 'active': case 'authorized': { const isMp = !!sub.mpStatus; if (isMp && sub.cancelAtPeriodEnd) return { title: 'Assinatura ativa', sub: end ? `Termina em ${end}.` : 'Tudo certo com a sua assinatura.', action: '', label: '' }; return { title: 'Assinatura ativa', sub: end ? (sub.cancelAtPeriodEnd ? `Termina em ${end}.` : `Renova em ${end}.`) : 'Tudo certo com a sua assinatura.', action: isMp ? 'cancel' : 'portal', label: isMp ? 'Cancelar assinatura' : 'Gerenciar assinatura' }; }
     case 'pending': return { title: 'Assinatura aguardando confirmação', sub: 'Você criou a assinatura no Mercado Pago, mas ainda não confirmou o pagamento. Toque para continuar.', action: 'checkout', label: 'Continuar assinatura' };
     case 'past_due': case 'unpaid': return { title: 'Pagamento pendente', sub: 'Atualize o pagamento para continuar usando o Faro.', action: 'portal', label: 'Atualizar pagamento' };
     case 'canceled': case 'paused': return { title: 'Assinatura cancelada', sub: `Assine de novo para voltar a usar o Faro: ${PRICE}, cobrado já no começo. O teste grátis vale uma vez por pessoa.`, action: 'checkout', label: 'Assinar de novo' };
@@ -182,7 +182,7 @@ export function contaVals(k) {
   else if (!user) subView = { title: 'Teste grátis por 2 dias', sub: 'Entre ou crie sua conta para começar o teste.', action: '', label: '' };
   else if (ct.sub === undefined) subView = { title: 'Conferindo sua assinatura…', sub: '', action: '', label: '' };
   else subView = SUB_VIEW(ct.sub, now);
-  const onSub = { checkout: conta.checkout, portal: conta.portal, retry: conta.retrySub }[subView.action];
+  const onSub = { checkout: conta.checkout, portal: conta.portal, cancel: conta.cancelSub, retry: conta.retrySub }[subView.action];
   const subscription = { show: configured && !access.checking, icon: billing ? 'ph-fill ph-star-four' : 'ph-fill ph-clock', title: subView.title, sub: subView.sub, label: subView.label, hasAction: !!onSub, onAction: onSub || (() => {}) };
 
   const blockedText = access.blocked && !access.checking ? blockedIntro(access.decision) : '';

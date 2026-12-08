@@ -35,6 +35,7 @@ const MSG = {
   delete_offline: 'Sem internet. Conecte e tente de novo.',
   delete_failed: 'Não foi possível excluir a conta agora. Tente de novo.',
   confirmation_required: 'Confirme para excluir a conta.',
+  cancel_failed: 'Não foi possível cancelar a assinatura agora. Tente de novo.',
   billing_off: 'Assinatura ainda não está disponível.',
   billing_failed: 'Não foi possível abrir a assinatura agora. Tente novamente em instantes.',
   billing_bad_url: 'Recebemos um endereço de pagamento inesperado e não abrimos. Tente novamente.',
@@ -264,6 +265,30 @@ export const createBackend = ({
   const startCheckout = () => invokeAndGo('criar-checkout-faro', CHECKOUT_HOSTS);
   const openPortal = () => invokeAndGo('abrir-portal-faro', PORTAL_HOSTS);
 
+  // Cancelar a assinatura do Mercado Pago (N1): não há portal do Mercado Pago
+  // para o assinante, então o cancelamento é via API (PUT /preapproval/{id},
+  // status `cancelled`) na função `cancelar-assinatura-faro`. Só roda com
+  // confirmed === true (a tela pede confirmação antes). O acesso continua até
+  // o fim do período pago; cancelar de novo é idempotente (a função devolve
+  // o estado atual sem cobrar de novo).
+  const cancelSubscription = async ({ confirmed = false } = {}) => {
+    if (confirmed !== true) throw fail('confirmation_required');
+    requireUser();
+    let data;
+    try {
+      const res = await getClient().functions.invoke('cancelar-assinatura-faro', { method: 'POST' });
+      if (res.error) throw res.error;
+      data = res.data;
+    } catch (e) {
+      if (isNetworkError(e)) throw fail('offline');
+      let said = '';
+      try { const body = await e?.context?.json?.(); if (typeof body?.error === 'string') said = body.error.slice(0, 200); } catch { /* sem corpo */ }
+      throw said ? new BackendError('cancel_failed', said) : fail('cancel_failed');
+    }
+    if (data?.canceled !== true) throw fail('cancel_failed');
+    return { canceled: true, cancelAtPeriodEnd: Boolean(data?.cancel_at_period_end), currentPeriodEnd: data?.current_period_end || null };
+  };
+
   // Excluir minha conta: a função `excluir-conta-faro` cancela a assinatura no Stripe e só então apaga a conta e os dados da nuvem.
   // Só roda com confirmed === true (a tela pede em 2 passos). NÃO mexe no aparelho: quem chama limpa os dados locais (sync.discardLocal)
   // e encerra a sessão (endLocalSession) depois do sucesso.
@@ -320,7 +345,7 @@ export const createBackend = ({
     getClient,
     onAuthChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     restore, signIn, signUp, signOut, resetPassword, updatePassword, deleteAccount, endLocalSession,
-    fetchSubscription, startCheckout, openPortal,
+    fetchSubscription, startCheckout, openPortal, cancelSubscription,
     registerPushDevice, unregisterPushDevice
   };
 };

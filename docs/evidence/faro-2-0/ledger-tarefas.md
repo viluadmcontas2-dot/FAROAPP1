@@ -22,7 +22,8 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 | 5 | Tarefa 2 — funções do servidor | concluído | 3082602 | `mercadopago-webhook-faro` criada; `criar-checkout-faro` e `excluir-conta-faro` reescritas para o Mercado Pago; `tests/mercado-pago-funcoes.test.mjs` |
 | 6 | Tarefa 3 — app | concluído | d345834 | redesign do Cláudio NÃO localizado (ver seção); allowlist de checkout aceita o Mercado Pago; app lê mp_status (pending/authorized); `npm run check` 357/248/10/99 |
 | 7 | Tarefa 4 — textos legais | pendente | — | dono responde as 12 perguntas legais e aprova os textos (com advogado) |
-| 8 | Revisão completa da branch | pendente | — | — |
+| 8 | Revisão completa da branch | concluído | d4b7d17 | `docs/evidence/faro-2-0/revisao-branch-2026-12-07.md` (0 bloqueadores p/ publicar com cobrança desligada; F1 corrigir antes do teste real; F2/F3/N1 antes da abertura) |
+| 8b | Correção dos achados da revisão (F1/F2/F3/N1/N2/N6/N7/N10) | concluído | — | ver seção "Correção dos achados da revisão" abaixo; `npm run check` 370/261/10/99, sem regressão |
 | 9 | Validar a migração no banco real | pendente | — | transação revertida + `apply_migration`; precisa de rota Supabase provada |
 | 10 | Publicar com a cobrança desligada | pendente | — | — |
 | 11 | Teste real de R$ 1,00 + abertura | pendente | — | só com o dono: segredos no Supabase, pagamento real com o e-mail da conta Faro, abertura (PR para `main`, Cloudflare para `main`, ligar as duas chaves) |
@@ -45,13 +46,18 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
 
 - Criada `supabase/functions/mercadopago-webhook-faro/index.ts`:
   valida x-signature (HMAC-SHA256 com MP_WEBHOOK_SECRET, manifesto
-  `id:{id};request-id:{x-request-id};ts:{ts};` da documentação, com
-  fallback para o formato legado `{id}{ts}` — ambos não provados
-  contra um webhook real), exige x-request-id, idempotência em
+  `id:{id};request-id:{x-request-id};ts:{ts};` da documentação — ambos
+  não provados contra um webhook real), idempotência em
   `faro_mp_webhook_events` pelo x-request-id, relê o preapproval na
   API do Mercado Pago e mapeia para `faro_subscriptions`
   (pending→pending, authorized→active, paused→paused,
-  canceled/cancelled→canceled). Cancelamento mantém o acesso até o
+  canceled/cancelled→canceled). Correção N6 (08/12/2026): o texto
+  anterior dizia que o webhook "exige x-request-id" e que havia
+  "fallback para o formato legado `{id}{ts}`" — impreciso nos dois
+  pontos. O código sintetizava um request-id quando o cabeçalho
+  faltava (e o manifesto com o valor sintetizado falhava, entrando
+  em loop de reenvio) e aceitava um formato legado não documentado.
+  Ver a seção "Correção dos achados da revisão" abaixo. Cancelamento mantém o acesso até o
   fim do período pago: com período pago ainda vigente o status Faro
   fica `active` com `cancel_at_period_end = true`; só vira
   `canceled` quando o período termina. Essa regra do período pago é
@@ -126,13 +132,113 @@ ver `docs/evidence/faro-2-0/baseline-testes-2026-12-07.md`).
   cobrança por `start_date` (não provado que o Mercado Pago
   respeita o `start_date`).
 
+## Correção dos achados da revisão (passo 8b, 08/12/2026)
+
+Relatório: `docs/evidence/faro-2-0/revisao-branch-2026-12-07.md`.
+Tudo nesta seção foi corrigido antes do teste real de R$ 1,00 (F1) e
+antes da abertura (F2/F3/N1/N2). Cobrança continua desligada; nada de
+segredo; nenhum merge, nenhuma publicação.
+
+- F1 (webhook ignorava as notificações reais): o webhook só lia
+  tópico/id da query e só processava tópico vazio ou `'preapproval'`.
+  Corrigido: extração em `supabase/functions/_shared/faro-mp-webhook.js`
+  (`extractMpNotification`) — corpo moderno `{type, data:{id}}` por
+  POST, IPN legado por query (`?id=&topic=` ou `?data.id=&type=`) e
+  corpo legado `{topic, resource}`; tópico do ciclo de vida
+  `subscription_preapproval` (o alias `'preapproval'` segue aceito).
+  O corpo é interpretado (JSON.parse do texto cru já lido) só para
+  extrair tópico/id e montar a verificação — nada é aplicado antes
+  de verificar a x-signature. Os testes estáticos que travavam o bug
+  foram atualizados e há testes de runtime da extração (N8).
+- F2 (renovação não estendia o período pago): o webhook ignorava
+  `subscription_authorized_payment` por desenho. Corrigido: o tópico
+  resolve a cobrança por GET `/authorized_payments/{id}` (data.id é
+  a cobrança, não o preapproval — conferido na documentação e em
+  guia independente em 08/12/2026), lê `preapproval_id` e aprova só
+  com o pagamento confirmado; cobrança aprovada estende
+  `current_period_end` (resultado `'renewed'`) e encerra o trial.
+  Cobrança não aprovada só registra (`'payment_not_approved'`): o
+  acesso NÃO é cortado na primeira recusa — o Mercado Pago retenta
+  sozinho (recycling). O comentário que prometia uma "sincronização
+  ativa" inexistente foi removido — não existe função de sincronização
+  no repo; a rede de segurança é o próprio webhook por ciclo.
+- F3 (trial do Mercado Pago nunca registrado): ao aplicar um
+  preapproval autorizado com a primeira cobrança adiada, o webhook
+  chama a RPC nova `faro_record_mp_trial_used` (migration
+  `20261208000100_faro_mp_trial_registro.sql`), que grava em
+  `faro_trials_used` pelo hash do e-mail da conta (mesmo critério do
+  fluxo Stripe), idempotente. Sem isso, apagar a conta e criar outra
+  com o mesmo e-mail liberava um segundo trial (viola o ADR 0010).
+- N1 ("Gerenciar assinatura" 404 para quem só tem Mercado Pago):
+  decisão registrada — não existe URL documentada de "gerenciar
+  assinatura" do lado do pagador no Mercado Pago (busca em
+  08/12/2026: a documentação oficial só prevê gerenciar por API —
+  PUT /preapproval/{id}). Por isso o caminho é o cancelamento via
+  API, não redirecionamento: função nova
+  `cancelar-assinatura-faro` (PUT /preapproval/{id}, status
+  `cancelled`, com a mesma regra de período do webhook; idempotente;
+  404 do Mercado Pago vira cancelamento local). App: o cartão de
+  assinatura ativa/em teste de quem tem `mpStatus` oferece
+  "Cancelar assinatura" (com confirmação) em vez de "Gerenciar
+  assinatura"; quem tem Stripe segue no portal. Trocar o cartão
+  fica para depois (precisa de card_token_id do cliente).
+- N2 (aviso "teste acabando" nunca disparava para MP): o webhook
+  agora escreve status `'trialing'` com `trial_end` e
+  `current_period_end` no fim do trial quando o preapproval
+  autorizado tem a primeira cobrança adiada (`start_date` no futuro,
+  via `mpTrialEndFrom`) — e o aviso existente (`decideAccess`, que
+  já avisa para `trialing` com poucos dias) passa a disparar sem
+  outra mudança no app. Na primeira cobrança aprovada o status vira
+  `'active'` e o `trial_end` é limpo.
+- N6 (ledger impreciso): ver a correção na seção da Tarefa 2 acima.
+  No código, sem x-request-id a verificação tenta o manifesto sem o
+  segmento request-id (regra da documentação de omitir segmentos
+  ausentes) e a idempotência usa data.id + tópico — nunca se
+  sintetiza um request-id para o manifesto.
+- N7 (formato "legado" `{id}{ts}` não documentado): removido de
+  `verifyMpSignature` (`faro-billing.js`) e do teste que o aceitava.
+  Só o manifesto documentado vale agora (e o sem request-id, ver
+  N6). O teste real precisa confirmar qual formato chega.
+- N10 (spec/ADR): corrigida a premissa "data.id na consulta" no
+  spec e no ADR 0011 para o formato real (corpo `{type, data:{id}}`
+  + tópico `subscription_preapproval`; cobrança por
+  `/authorized_payments/{id}`), e registrada a tensão entre
+  "primeira cobrança ~1h depois da autorização" (fato documentado)
+  e a dedução do `start_date` (não provado que o Mercado Pago o
+  respeita): se o start_date não for respeitado, o usuário paga na
+  hora — o webhook vira para `active` na primeira cobrança aprovada.
+- Testes: 13 novos, todos passando — 11 em
+  `tests/mercado-pago-funcoes.test.mjs` (runtime da extração, do
+  trial e da cobrança autorizada; contrato estático da renovação,
+  do trial, do cancelamento e da config) e 2 em
+  `tests/app-conta-access.test.mjs` (cartão de cancelamento MP e
+  aviso de fim de teste). A suíte SQL ganhou asserções da RPC
+  (`tests/sql/mercado-pago.test.sql`, não rodada localmente — passo 9).
+  `npm run check` após a correção: 370 testes, 261 pass, 10 fail,
+  99 skipped. Referência antes: 357/248/10/99 — 13 novos, sem
+  regressão; as 10 falhas são as da base.
+- O que o teste real de R$ 1,00 ainda precisa confirmar: qual forma
+  de notificação chega (corpo moderno x IPN), qual manifesto é
+  aceito, se o GET /preapproval devolve `start_date` e
+  `next_payment_date` (sem eles o trial não é detectado e a F3/N2
+  não disparam), se o status da cobrança autorizada vem em
+  `payment.status` ou no nível superior, se o `start_date` adia a
+  primeira cobrança, e se há linha em `faro_trials_used` após a
+  autorização com trial.
+
 ## Não provado (vale para as tarefas 1 e 2)
 
 - Chamada real à API do Mercado Pago, primeiro pagamento e webhook
   real (só o teste de R$ 1,00 com o dono prova).
 - Formato exato da x-signature que o Mercado Pago envia (manifesto
-  com `id`, `request-id` e `ts` é o da documentação; o fallback
-  legado também não foi testado).
+  com `id`, `request-id` e `ts` é o da documentação). O formato
+  "legado" (`{id}{ts}`) foi removido em 08/12/2026 por não ser
+  documentado (N7) — sem teste real, não há o que verificar contra ele.
+- Se o GET /preapproval devolve `auto_recurring.start_date` e
+  `next_payment_date` (sem eles o webhook não detecta o trial nem o
+  fim do período pago pela próxima cobrança), e se o status da
+  cobrança autorizada vem em `payment.status` ou no nível superior
+  de GET /authorized_payments/{id}.
 - Como `summarized` e `canceled` x `cancelled` chegam de verdade.
 - A regra do período pago (fim do período no cancelamento e
   `current_period_end` sem `next_payment_date` na resposta do

@@ -92,6 +92,41 @@ test('assinatura autorizada no Mercado Pago aparece como ativa', () => {
   assert.match(src, /case 'active': case 'authorized':/, 'authorized cai no mesmo cartão de assinatura ativa');
 });
 
+// N1 (revisão, passo 8): quem só tem Mercado Pago não tem portal do Stripe —
+// o cartão oferece "Cancelar assinatura" (via API) em vez de "Gerenciar assinatura".
+test('tela Conta: assinante só-MP cancela pela API; assinante Stripe usa o portal', () => {
+  const src = readFileSync(new URL('../src/ui/vals-secondary.js', import.meta.url), 'utf8');
+  const active = src.split('\n').find(l => l.includes("case 'active': case 'authorized':"));
+  assert.ok(active, 'caso active/authorized existe');
+  assert.match(active, /action: isMp \? 'cancel' : 'portal'/, 'MP cancela, Stripe abre o portal');
+  assert.match(active, /label: isMp \? 'Cancelar assinatura' : 'Gerenciar assinatura'/);
+  assert.match(active, /if \(isMp && sub\.cancelAtPeriodEnd\)/, 'MP já cancelado não oferece outra ação');
+  const trial = src.split('\n').find(l => l.includes("case 'trialing':"));
+  assert.ok(trial, 'caso trialing existe');
+  assert.match(trial, /action: isMp \? 'cancel' : 'portal'/, 'trial do Mercado Pago também cancela pela API');
+  assert.match(src, /cancel: conta\.cancelSub/, 'a ação cancel chama conta.cancelSub');
+  const actions = readFileSync(new URL('../src/ui/conta-actions.js', import.meta.url), 'utf8');
+  assert.match(actions, /async cancelSub\(\)/, 'conta.cancelSub existe');
+  assert.match(actions, /window\.confirm\('Cancelar a assinatura/, 'cancelar pede confirmação');
+  assert.match(actions, /cancelSubscription\(\{ confirmed: true \}\)/, 'só cancela com confirmação');
+  const backend = readFileSync(new URL('../src/data/backend.js', import.meta.url), 'utf8');
+  assert.match(backend, /functions\.invoke\('cancelar-assinatura-faro'/, 'backend chama a função de cancelamento');
+  assert.match(backend, /cancelSubscription,/, 'cancelSubscription é exportado');
+});
+
+// N2 (revisão, passo 8): o webhook do Mercado Pago escreve status `trialing`
+// com current_period_end no fim do trial quando a primeira cobrança está
+// adiada (start_date) — e o aviso de fim de teste já existente passa a
+// disparar para o Mercado Pago sem outra mudança no acesso.
+test('aviso de fim de teste dispara para o trial do Mercado Pago (status trialing)', () => {
+  const mpTrial = { status: 'trialing', currentPeriodEnd: inDays(2) };
+  const d = decideAccess({ billingEnabled: true, user, subscription: mpTrial, now: NOW });
+  assert.equal(d.state, 'trial_acabando');
+  assert.equal(d.daysLeft, 2);
+  assert.equal(isBlocked(d), false);
+  assert.equal(decideAccess({ billingEnabled: true, user, subscription: { status: 'trialing', currentPeriodEnd: inDays(6) }, now: NOW }).state, 'liberado');
+});
+
 test('auxiliares: direito e dias restantes', () => {
   assert.equal(hasEntitlement({ status: 'active' }, NOW), true);
   assert.equal(hasEntitlement({ status: 'authorized' }, NOW), true, 'Mercado Pago: authorized dá direito');

@@ -35,6 +35,11 @@ begin
   exception when check_violation then
     perform pg_temp.assert(true, 'status inválido rejeitado');
   end;
+  -- Registro do trial do Mercado Pago (F3): a RPC existe, registra uma vez e recusa usuário inexistente.
+  perform pg_temp.assert(public.faro_record_mp_trial_used(u, now() + interval '2 days') = true, 'trial MP registra na primeira vez');
+  perform pg_temp.assert(public.faro_record_mp_trial_used(u, now() + interval '2 days') = false, 'trial MP não duplica');
+  perform pg_temp.assert(exists (select 1 from public.faro_trials_used t where t.email_hash = public.faro_email_hash('mp.teste@exemplo.com')), 'trial MP gravado por e-mail');
+  perform pg_temp.assert(public.faro_record_mp_trial_used(gen_random_uuid(), now() + interval '2 days') = false, 'trial MP sem usuário não registra');
   -- Tabela de eventos do webhook existe e é idempotente por event_id.
   perform pg_temp.assert(exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'faro_mp_webhook_events'), 'tabela faro_mp_webhook_events existe');
   insert into public.faro_mp_webhook_events (event_id, topic, preapproval_id, payload) values ('req_1', 'subscription_preapproval', 'pre_1', '{"id": "pre_1"}'::jsonb);

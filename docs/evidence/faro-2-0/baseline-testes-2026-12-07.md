@@ -163,3 +163,44 @@ teste que passava, o passo volta.
   as da base (graphify-gate 1, graphify-global 3,
   seguranca-edge-segredos-deps 7.4, seguranca-sw-estado 3.2,
   seguranca-xss-csp 4).
+
+## Correção dos achados da revisão (passo 8b, 08/12/2026)
+
+Relatório: `docs/evidence/faro-2-0/revisao-branch-2026-12-07.md`.
+Detalhe no ledger (`docs/evidence/faro-2-0/ledger-tarefas.md`,
+seção "Correção dos achados da revisão").
+
+- F1: webhook passa a ler o corpo moderno `{type, data:{id}}` e o
+  tópico `subscription_preapproval` (antes só query e só
+  `'preapproval'`); extração pura em
+  `supabase/functions/_shared/faro-mp-webhook.js`, com testes de
+  runtime (N8).
+- F2: `subscription_authorized_payment` resolve a cobrança por GET
+  `/authorized_payments/{id}` e estende `current_period_end` só com
+  pagamento aprovado; o comentário da "sincronização ativa"
+  inexistente foi removido.
+- F3: webhook registra o trial em `faro_trials_used` via RPC nova
+  `faro_record_mp_trial_used` (migration
+  `20261208000100_faro_mp_trial_registro.sql`).
+- N1: função nova `cancelar-assinatura-faro` (cancelamento via API);
+  app oferece "Cancelar assinatura" para quem só tem Mercado Pago.
+- N2: webhook escreve `'trialing'` + `trial_end` quando a primeira
+  cobrança está adiada; o aviso de fim de teste passa a disparar.
+- N6/N7: sem x-request-id não se sintetiza valor para o manifesto;
+  formato legado `{id}{ts}` removido por não ser documentado.
+- N10: spec e ADR 0011 corrigidos ("data.id na consulta" → corpo
+  moderno) e a tensão "primeira cobrança ~1h" x `start_date`
+  registrada como fato x dedução.
+- Testes: 13 novos, todos passando (11 em
+  `tests/mercado-pago-funcoes.test.mjs`, 2 em
+  `tests/app-conta-access.test.mjs`); a suíte SQL ganhou asserções
+  da RPC (não rodada localmente — passo 9).
+- Placar `npm run check` após a correção: 370 testes, 261 pass,
+  10 fail, 99 skipped. Referência antes: 357/248/10/99 — 13 testes
+  novos, todos passando, sem regressão. As 10 falhas são as da base
+  (graphify-gate 1, graphify-global 3, seguranca-edge-segredos-deps
+  7.4, seguranca-sw-estado 3.2, seguranca-xss-csp 4).
+- Nota: a sintaxe TypeScript das funções alteradas/criadas foi
+  conferida com `node --check` no PC (Node v24.22.3, type-stripping);
+  o Deno não roda offline aqui, então as funções seguem sem execução
+  local — o teste real de R$ 1,00 prova o comportamento.

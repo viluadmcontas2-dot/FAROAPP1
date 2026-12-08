@@ -74,9 +74,11 @@ export const mpPeriodEndFrom = (preapproval, nowMs = Date.now()) => {
 // Formato do manifesto, segundo a documentação do Mercado Pago:
 //   `id:{data.id};request-id:{x-request-id};ts:{ts};`
 // HMAC-SHA256 com MP_WEBHOOK_SECRET, em hexadecimal. NÃO PROVADO contra um webhook
-// real: se o Mercado Pago enviar o formato legado (`{data.id}{ts}`), ele também é
-// aceito aqui (a segurança é a mesma — os dois exigem o segredo); o teste real dirá
-// qual formato chega de verdade.
+// real. Sem x-request-id, a documentação manda omitir o segmento ausente do
+// manifesto (`id:{data.id};ts:{ts};`) — também não provado.
+// O formato "legado" (`{data.id}{ts}`) NÃO é documentado e foi removido em
+// 08/12/2026 (revisão, N7): sem fonte, não há o que verificar contra ele;
+// o teste real dirá qual formato chega de verdade.
 export const parseMpSignature = header => {
   if (typeof header !== 'string') return null;
   const parts = Object.fromEntries(header.split(',').map(p => {
@@ -97,12 +99,14 @@ const timingSafeEqualHex = (a, b) => {
 };
 
 export const verifyMpSignature = async ({ secret, requestId, notificationId, ts, v1 }) => {
-  if (!secret || !requestId || !notificationId || !ts || !v1) return false;
+  if (!secret || !notificationId || !ts || !v1) return false;
   const key = await globalThis.crypto.subtle.importKey(
     'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sign = async manifest => hexOf(await globalThis.crypto.subtle.sign(
     'HMAC', key, new TextEncoder().encode(manifest)));
-  // Manifesto documentado; em seguida o formato legado.
-  if (timingSafeEqualHex(await sign(`id:${notificationId};request-id:${requestId};ts:${ts};`), v1)) return true;
-  return timingSafeEqualHex(await sign(`${notificationId}${ts}`), v1);
+  // Manifesto documentado; sem x-request-id, o manifesto sem o segmento
+  // request-id (regra da documentação de omitir segmentos ausentes).
+  if (requestId && timingSafeEqualHex(await sign(`id:${notificationId};request-id:${requestId};ts:${ts};`), v1)) return true;
+  if (!requestId && timingSafeEqualHex(await sign(`id:${notificationId};ts:${ts};`), v1)) return true;
+  return false;
 };

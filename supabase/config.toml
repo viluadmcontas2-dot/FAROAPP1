@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.mercadopago-webhook-faro]
 verify_jwt = false
+
+[functions.cancelar-assinatura-faro]
+verify_jwt = false

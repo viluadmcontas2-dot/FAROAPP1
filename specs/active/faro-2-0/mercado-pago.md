@@ -92,12 +92,25 @@ Cada passo tem volta.
 - Estados: pending, authorized, paused, canceled (aceitar também
   cancelled); cancelar não desfaz.
 - payer_email precisa ser o e-mail digitado no pagamento.
-  A primeira cobrança sai cerca de 1 h depois da autorização.
+  A primeira cobrança sai cerca de 1 h depois da autorização (fato da
+  documentação). Em tensão com isso, o checkout adia a primeira cobrança
+  para o fim do trial por `auto_recurring.start_date` (DEDUÇÃO, não
+  provado que o Mercado Pago respeita o start_date): se o start_date não
+  for respeitado, o usuário paga na hora e não recebe os 2 dias grátis
+  anunciados — o webhook vira a assinatura para `active` na primeira
+  cobrança aprovada (`subscription_authorized_payment`). O teste real
+  de R$ 1,00 decide.
 - Parcela recusada fica em recycling (4 tentativas em 10 dias);
   depois de 3 recusadas o Mercado Pago cancela.
-- Webhook: cabeçalhos x-signature (ts e v1) e x-request-id, data.id
-  na consulta; assinatura HMAC-SHA256; responder 200 ou 201 em 22 s;
-  repetido a cada 15 min.
+- Webhook: cabeçalhos x-signature (ts e v1) e x-request-id; o painel
+  envia o corpo moderno {type, data:{id}} por POST, sem query (o IPN
+  legado usa query ?id=&topic=); tópico do ciclo de vida
+  `subscription_preapproval` e da cobrança `subscription_authorized_payment`
+  (data.id é a cobrança — resolve-se por GET /authorized_payments/{id});
+  manifesto da assinatura `id:{data.id};request-id:{x-request-id};ts:{ts};`
+  com HMAC-SHA256; responder 200 ou 201 em 22 s; repetido a cada 15 min.
+  (Corrigido em 08/12/2026, revisão do passo 8, F1/N10: a versão anterior
+  dizia "data.id na consulta", o que ignorava o corpo moderno.)
 
 ## Não provado
 

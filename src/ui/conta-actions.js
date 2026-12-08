@@ -133,6 +133,16 @@ export function contaActions(app) {
 
     async checkout() { try { await cloud().backend.startCheckout(); } catch (err) { say(false, (err && err.message) || 'Não deu para abrir a assinatura. Tente de novo.'); } },
     async portal() { try { await cloud().backend.openPortal(); } catch (err) { say(false, (err && err.message) || 'Não deu para abrir a assinatura. Tente de novo.'); } },
+    // Cancelar a assinatura do Mercado Pago: 1 passo de confirmação (window.confirm,
+    // como em signOut). O acesso continua até o fim do período pago.
+    async cancelSub() {
+      if (!window.confirm('Cancelar a assinatura? Você mantém o acesso até o fim do período pago e pode assinar de novo quando quiser.')) return;
+      try {
+        await cloud().backend.cancelSubscription({ confirmed: true });
+        await loadSub();
+        app.flash('Assinatura cancelada. O acesso continua até o fim do período pago.');
+      } catch (err) { say(false, (err && err.message) || 'Não deu para cancelar a assinatura. Tente de novo.'); }
+    },
     retrySub: () => { setCt({ sub: undefined }); loadSub(); },
     applyUpdate() { const fn = app.state.ct.swApply; if (fn) try { fn(); } catch { /* o aviso nunca derruba o app */ } },
   };
