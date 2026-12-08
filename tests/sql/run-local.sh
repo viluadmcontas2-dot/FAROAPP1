@@ -16,3 +16,4 @@ RUN "$P -f tests/sql/rls.test.sql"
 RUN "$P -f tests/sql/trial-end.test.sql"
 
 RUN "$P -f tests/sql/teste-2-dias.test.sql"
+RUN "$P -f tests/sql/mercado-pago.test.sql"

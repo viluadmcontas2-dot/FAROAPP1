@@ -49,3 +49,31 @@ teste que passava, o passo volta.
 - Nota: rodar a suíte suja `src/ui/pseudo.gen.css` e
   `src/ui/view.gen.js` (só fim de linha LF/CRLF, sem mudança de
   conteúdo) — restaurar antes de commitar.
+
+## Tarefa 1 — banco (2026-12-07)
+
+- Migration `supabase/migrations/20261207000100_faro_mercado_pago.sql`:
+  colunas anuláveis mp_preapproval_id (unique), mp_payer_email e
+  mp_status em faro_subscriptions; check de status estendido com
+  'pending' e 'authorized'; índice em mp_preapproval_id;
+  faro_trial_days_for recriada igual à versão atual, mais retorno 0
+  quando existe mp_preapproval_id; tabela faro_mp_webhook_events
+  (event_id = x-request-id, topic, preapproval_id, payload jsonb,
+  processed_at, created_at) com RLS e revoke de anon/authenticated.
+  Nada apaga ou altera coluna existente; policies de
+  faro_subscriptions e grants não mexidos.
+- Teste `tests/sql/mercado-pago.test.sql` (mesmo padrão dos outros):
+  colunas existem; unicidade de mp_preapproval_id; check aceita
+  pending/authorized e rejeita valor inválido; faro_trial_days_for
+  retorna 0 com mp_preapproval_id; faro_mp_webhook_events existe,
+  com RLS e sem acesso de anon/authenticated. `run-local.sh` passa
+  a rodar o teste novo.
+- Placar `npm run check` após a tarefa: 338 testes, 229 pass,
+  10 fail, 99 skipped — igual à base após o PR #41. (Uma rodada
+  no meio marcou 228/11; repetição confirmou 229/10 — a mesma
+  flutuação do app-template-compiler já registrada.)
+- Suíte SQL NÃO rodada: o PC não tem PostgreSQL, Docker, WSL com
+  distribuição nem Supabase CLI, e o run-local.sh é Linux
+  (caminhos /usr/lib/postgresql, su postgres). Nada foi inventado:
+  a migration e o teste SQL seguem sem execução local. A validação
+  no banco real é o passo 9 da fila.
