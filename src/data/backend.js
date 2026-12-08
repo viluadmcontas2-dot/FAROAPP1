@@ -289,7 +289,7 @@ export const createBackend = ({
     return { canceled: true, cancelAtPeriodEnd: Boolean(data?.cancel_at_period_end), currentPeriodEnd: data?.current_period_end || null };
   };
 
-  // Excluir minha conta: a função `excluir-conta-faro` cancela a assinatura no Stripe e só então apaga a conta e os dados da nuvem.
+  // Excluir minha conta: a função `excluir-conta-faro` cancela o preapproval no Mercado Pago e só então apaga a conta e os dados da nuvem.
   // Só roda com confirmed === true (a tela pede em 2 passos). NÃO mexe no aparelho: quem chama limpa os dados locais (sync.discardLocal)
   // e encerra a sessão (endLocalSession) depois do sucesso.
   const deleteAccount = async ({ confirmed = false } = {}) => {
