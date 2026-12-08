@@ -1,0 +1,78 @@
+# ADR 0011 — Mercado Pago no lugar do Stripe
+
+> RECONSTRUÇÃO — 2026-12-07. O original
+> (`docs/decisions/0011-mercado-pago-no-lugar-do-stripe.md`, commit
+> ae326e2) foi perdido quando o PC do dono foi formatado.
+> Reconstruído a partir da nota "Decisão - Faro troca o Stripe pelo
+> Mercado Pago" (Drive, 26/10/2026).
+
+## Decisão
+
+Em 26/10/2026 o dono trocou o Stripe pelo Mercado Pago como cobrança
+do Faro. Vale o ADR 0011 e não se rediscute.
+
+## Por quê
+
+O bloqueio era a conta live do Stripe (identidade e conta bancária)
+e o dono decidiu usar o Mercado Pago.
+
+## O que muda
+
+- O teste de 2 dias passa a ser concedido pelo próprio Faro, sem
+  cartão (ADR 0010).
+- A assinatura paga é uma assinatura recorrente do Mercado Pago,
+  sem plano; o estado é sempre relido do Mercado Pago.
+- Cancelar mantém o acesso até o fim do período pago.
+
+## Fica fora desta entrega
+
+- Cupons (RATAO, PRAGAS, FARODONO), Pix recorrente e limite de
+  chamadas na sincronização.
+- Reembolso é manual no painel do Mercado Pago.
+
+## Stripe
+
+As funções ficam publicadas e inofensivas (sem assinantes) até o
+dono apagá-las com os segredos STRIPE_*, depois de provar o
+Mercado Pago.
+
+## Como aplicar
+
+Executar o plano (`specs/active/faro-2-0/mercado-pago.md`). Dúvida
+sobre o comportamento do Mercado Pago é "não provado" (ver
+"Referência - Faro Mercado Pago fatos e não provado").
+
+## Fatos do Mercado Pago (da documentação, lido em 26/10, não testado)
+
+- Assinatura sem plano, fluxo pendente: POST /preapproval com
+  status pending, external_reference (id do usuário no Faro),
+  payer_email, back_url e auto_recurring devolve o init_point.
+- Estados: pending, authorized, paused, canceled (aceitar também
+  cancelled); cancelar não desfaz.
+- payer_email precisa ser o e-mail digitado no pagamento.
+  A primeira cobrança sai cerca de 1 h depois da autorização.
+- Parcela recusada fica em recycling (4 tentativas em 10 dias);
+  depois de 3 recusadas o Mercado Pago cancela.
+- Webhook: cabeçalhos x-signature (ts e v1) e x-request-id, data.id
+  na consulta; assinatura HMAC-SHA256; resposta 200 ou 201 em 22 s;
+  repetido a cada 15 min.
+
+## Não provado até agora
+
+- Chamada real à API, primeiro pagamento e webhook real; a
+  documentação diz que o painel pode não oferecer webhook para
+  assinaturas (por isso a sincronização ativa, R4).
+- Como `summarized` e `canceled` x `cancelled` chegam de verdade;
+  a regra do período pago (mapPreapproval) é dedução.
+- Pix recorrente, validade do init_point e quais meios de pagamento
+  o checkout oferece.
+- Se o Mercado Pago aceita o dono pagar a própria assinatura com
+  a mesma conta que recebe.
+- Tolerância de 3 dias no período pago: depende da resposta
+  jurídica do dono.
+
+## Riscos conhecidos (R1–R8)
+
+- Texto original perdido com a branch — reconstruir antes da
+  tarefa 1. Conhecido pelas notas: R4 — o webhook pode não existir
+  para assinaturas, por isso a sincronização ativa.
